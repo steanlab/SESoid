@@ -326,7 +326,7 @@ static void run(void)
         if (have_chip) { int v = (dc + (dc >= 0 ? 5 : -5)) / 10; chip_t = (int8_t)(v < -20 ? -20 : v > 60 ? 60 : v); }
         uint16_t raw = read_cmd16(0x40);            // the panel's own sensor (confirmed on this tag: 0x1800 = 24 C, high byte = whole degrees)
         int8_t pt = (int8_t)(raw >> 8);
-        temp_sensor_ok = raw != 0xFFFFu && pt >= -20 && pt <= 60 && (!have_chip || (pt - chip_t < 15 && chip_t - pt < 15));   // implausible or far from the chip value: not used
+        temp_sensor_ok = raw != 0x0000u && raw != 0xFFFFu && pt >= -20 && pt <= 60 && (!have_chip || (pt - chip_t < 15 && chip_t - pt < 15));   // implausible or far from the chip value: not used
         if (temp_sensor_ok) temp_sensor = pt;
         if (auto_temp) t = temp_sensor_ok ? pt : chip_t;
         temp_used = t;
