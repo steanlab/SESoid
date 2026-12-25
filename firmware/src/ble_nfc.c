@@ -1,12 +1,13 @@
-// SES V300 (not badge154): NFC chip over I2C, see ble_nfc.h
+// SES V300: NFC chip over I2C, see ble_nfc.h
 #include <string.h>
 #include "ble_nfc.h"
+#include "ble_ll.h"
 #include "em_device.h"
 #include "rail.h"
 
 #define ADDR          0x55u
-#define HALF_US       5u            // half a clock period: about 60 kHz, the same as the scanner that found the chip
-#define STRETCH_US    8000u         // the chip holds SCL low while its EEPROM stores a block (about 4 ms) or the NFC side has the memory; 200 us was too short
+#define HALF_US       5u            // half a clock period: about 60 kHz
+#define STRETCH_US    8000u         // the chip holds SCL low while its EEPROM stores a block (~4 ms)
 #define PWRDN_US      200000u       // supply off before a write, to reset the chip
 #define PWRUP_US      30000u        // after the supply is switched on
 #define PACE_US       1000u
@@ -15,7 +16,7 @@
 #define TAP_ABSENT_POLLS 2u         // a tap needs at least 2 polls (400 ms) without a field before the phone arrives
 #define TAP_RETRY_US  5000000u
 #define ACK_POLL_MAX  100u          // 100 ms: a block write takes about 4 ms
-#define WRITE_RETRY_MAX 40u         // a refused write is tried again every 50 ms (2 s): the NFC side may hold the memory for a moment
+#define WRITE_RETRY_MAX 40u         // a refused write is tried again every 50 ms (2 s)
 
 // the three pins: PC5 supply (port 2, pin 5), PD2 SDA and PD3 SCL (port 3, pins 2 and 3)
 #define PWR_P 2
@@ -24,6 +25,7 @@
 #define SDA_N 2
 #define SCL_P 3
 #define SCL_N 3
+
 const uint8_t nfc_block_addr[NFC_BLOCKS] = { 0x00, 0x01, 0x02, 0x38, 0x3A, 0xFE };
 
 typedef enum { NS_IDLE = 0, NS_PWRDN, NS_PWRUP, NS_RUN, NS_TAP_UP, NS_TAP } ns_t;
@@ -44,10 +46,12 @@ static uint8_t ub0[16], ub38[16], tmp[16];
 static uint8_t un_b0;
 // tap
 static bool tap_en, tap_hold, tap_base, tap_prev;
+static bool tap_wait_rel, fd_seen_low, deep_idle;
 static uint8_t tap_absent, tap_pending, tap_count;
 static uint32_t tap_retry_at;
-static uint32_t tap_polls, tap_naks; static uint8_t tap_field;      // diagnostics (ble_diag.h): reads of the field register, refused reads, last field bit
-static bool tap_wait;               // a retry time is pending (a flag, so the 32 bit microsecond clock may wrap)
+static uint32_t tap_polls, tap_naks;
+static uint8_t tap_field;
+static bool tap_wait;
 
 const nfc_t *nfc_state(void) { return &nf; }
 const uint8_t *nfc_backup_block(uint8_t blk) { return blk < NFC_BK_BLOCKS ? bk[blk] : bk[0]; }
@@ -55,7 +59,6 @@ bool nfc_changed(void) { bool c = nf_changed; nf_changed = false; return c; }
 bool nfc_tap_take(void) { if (!tap_pending) return false; tap_pending = 0; return true; }
 uint8_t nfc_tap_count(void) { return tap_count; }
 bool nfc_tap_running(void) { return ns == NS_TAP || ns == NS_TAP_UP; }
-bool nfc_deep_ok(void) { return ns == NS_IDLE || ns == NS_TAP; }       // only watching for a tap (a short I2C read every 200 ms): the core may sleep between the reads
 void nfc_tap_enable(bool on) { tap_en = on; }
 void nfc_hold(bool hold) { tap_hold = hold; }
 
@@ -65,7 +68,6 @@ static void set_mode(int p, int n, uint32_t m)
   if (n < 8) GPIO->P[p].MODEL = (GPIO->P[p].MODEL & ~(0xFu << (n * 4))) | (m << (n * 4));
   else       GPIO->P[p].MODEH = (GPIO->P[p].MODEH & ~(0xFu << ((n - 8) * 4))) | (m << ((n - 8) * 4));
 }
-// pin modes of the series 2 GPIO: 1 input, 2 input with pull (DOUT selects up or down), 4 push-pull
 static void cfg(int p, int n, uint32_t mode, uint32_t dout)
 {
   if (dout) GPIO->P[p].DOUT |= 1u << n; else GPIO->P[p].DOUT &= ~(1u << n);
@@ -73,29 +75,92 @@ static void cfg(int p, int n, uint32_t mode, uint32_t dout)
 }
 static uint32_t rd(int p, int n) { return ((uint32_t)GPIO->P[p].DIN >> n) & 1u; }
 
-// second tap detector that needs no I2C: the NFC chip's FD pin (PA8, found with the page's pin search) is an open-drain output that goes low while a phone's
-// field is present, so with the pull-up on it a tap is a low after a high. It works even if the register reads fail.
+// FD pin (PA8): open drain, pulled low while an RF field is present
 #define FD_P 0
 #define FD_N 8
 #define FD_PERIOD_US 5000u
-static bool fd_on; static uint8_t fd_sv_m, fd_sv_d, fd_hi, fd_lo, fd_armed; static uint32_t fd_t, tap_fd_count;
-static void fd_tap_on(void) { fd_sv_m = (uint8_t)get_mode(FD_P, FD_N); fd_sv_d = (uint8_t)((GPIO->P[FD_P].DOUT >> FD_N) & 1u); cfg(FD_P, FD_N, 2, 1); fd_on = true; fd_hi = fd_lo = fd_armed = 0; }
-static void fd_tap_off(void) { if (fd_on) { cfg(FD_P, FD_N, fd_sv_m, fd_sv_d); fd_on = false; } }
+static bool fd_on;
+static uint8_t fd_sv_m, fd_sv_d, fd_hi, fd_lo, fd_armed;
+static uint32_t fd_t, tap_fd_count;
+
+static void fd_tap_on(bool keep_armed)
+{
+  if (!fd_on) {
+    fd_sv_m = (uint8_t)get_mode(FD_P, FD_N);
+    fd_sv_d = (uint8_t)((GPIO->P[FD_P].DOUT >> FD_N) & 1u);
+    cfg(FD_P, FD_N, 2, 1);
+    fd_on = true;
+  }
+  if (!keep_armed) { fd_hi = 0; fd_lo = 0; fd_armed = 0; }
+}
+static void fd_tap_off(void)
+{
+  if (fd_on) {
+    cfg(FD_P, FD_N, fd_sv_m, fd_sv_d);
+    fd_on = false;
+  }
+}
+
+static void tap_emit(bool from_fd)
+{
+  if (tap_wait_rel) return;                  // already emitted for this field arrival
+  tap_wait_rel = true;
+  tap_count++;
+  if (!tap_pending) tap_pending = 1;
+  if (from_fd) {
+    fd_seen_low = true;
+    tap_fd_count++;
+    tap_base = true;
+    tap_prev = 1;
+    tap_absent = 0;
+  } else {
+    fd_armed = 0;
+    fd_hi = 0;
+  }
+}
+
 static void fd_tap_sample(uint32_t now)
 {
   if (!fd_on || (uint32_t)(now - fd_t) < FD_PERIOD_US) return;
   fd_t = now;
-  if (rd(FD_P, FD_N)) { if (fd_hi < 255) fd_hi++; fd_lo = 0; if (fd_hi >= 20) fd_armed = 1; }       // high for 100 ms: ready for a tap
-  else { if (fd_lo < 255) fd_lo++; fd_hi = 0; if (fd_armed && fd_lo >= 3) { fd_armed = 0; tap_fd_count++; if (!tap_pending) tap_pending = 1; } }   // low for 15 ms: a field
+  if (rd(FD_P, FD_N)) {
+    if (fd_hi < 255) fd_hi++;
+    fd_lo = 0;
+    if (fd_hi >= 80) {                       // high for 400 ms: ready for the next tap
+      fd_armed = 1;
+      if (fd_seen_low) { tap_wait_rel = false; fd_seen_low = false; }
+    }
+  } else {
+    if (fd_lo < 255) fd_lo++;
+    fd_hi = 0;
+    if (fd_armed && fd_lo >= 3) {            // low for 15 ms: a field arrived
+      fd_armed = 0;
+      tap_emit(true);
+    }
+  }
 }
-void nfc_tap_diag(uint32_t *ns_, uint32_t *polls, uint32_t *naks, uint32_t *field, uint32_t *fdtaps) { *ns_ = (uint32_t)ns; *polls = tap_polls; *naks = tap_naks; *field = tap_field | ((uint32_t)rd(FD_P, FD_N) << 1); *fdtaps = tap_fd_count; }
+
+void nfc_tap_diag(uint32_t *ns_, uint32_t *polls, uint32_t *naks, uint32_t *field, uint32_t *fdtaps)
+{
+  *ns_ = (uint32_t)ns;
+  *polls = tap_polls;
+  *naks = tap_naks;
+  *field = tap_field | ((uint32_t)rd(FD_P, FD_N) << 1);
+  *fdtaps = tap_fd_count;
+}
+
+bool nfc_deep_ok(void)
+{
+  if (tap_pending || fd_lo > 0 || (fd_on && rd(FD_P, FD_N) == 0)) return false;
+  return ns == NS_IDLE || ns == NS_TAP;
+}
 
 static void wait_us(uint32_t us) { uint32_t t0 = RAIL_GetTime(); while ((uint32_t)(RAIL_GetTime() - t0) < us) { } }
 
-// ---- bit-banged I2C master: a released line is an input with the internal pull-up, a low is a push-pull low, nothing is ever driven high
+// ---- bit-banged I2C master
 static bool bus_err;
-static uint8_t wr_nak = 0xFF, wretry;       // wr_nak: index of the byte of the last write the chip did not acknowledge (0 address, 1 block, 2.. data), 0xFF none
-static uint8_t addr = ADDR;               // 7-bit address in use: ADDR, except while the address rescue looks for a chip that moved
+static uint8_t wr_nak = 0xFF, wretry;
+static const uint8_t addr = ADDR;
 static void sda_rel(void) { cfg(SDA_P, SDA_N, 2, 1); }
 static void sda_low(void) { cfg(SDA_P, SDA_N, 4, 0); }
 static void scl_low(void) { cfg(SCL_P, SCL_N, 4, 0); }
@@ -105,9 +170,9 @@ static void scl_rel(void)
   uint32_t t0 = RAIL_GetTime();
   while (!rd(SCL_P, SCL_N)) { if ((uint32_t)(RAIL_GetTime() - t0) > STRETCH_US) { bus_err = true; return; } }
 }
-static void i2c_start(void) { sda_rel(); scl_rel(); wait_us(HALF_US); sda_low(); wait_us(HALF_US); scl_low(); wait_us(HALF_US); }   // also a repeated start
+static void i2c_start(void) { sda_rel(); scl_rel(); wait_us(HALF_US); sda_low(); wait_us(HALF_US); scl_low(); wait_us(HALF_US); }
 static void i2c_stop(void) { sda_low(); wait_us(HALF_US); scl_rel(); wait_us(HALF_US); sda_rel(); wait_us(HALF_US); }
-static bool i2c_wbyte(uint8_t b)                                    // true if the chip acknowledged
+static bool i2c_wbyte(uint8_t b)
 {
   for (int k = 7; k >= 0; k--) {
     if ((b >> k) & 1u) sda_rel(); else sda_low();
@@ -133,7 +198,6 @@ static uint8_t i2c_rbyte(bool ack)
   return v;
 }
 
-// read len bytes: address (write), mem, restart, address (read). Returns false if the chip did not acknowledge the first three bytes.
 static bool read_mem(uint8_t first, bool two, uint8_t second, uint8_t *buf, uint8_t len)
 {
   bool ok;
@@ -148,9 +212,8 @@ static bool read_mem(uint8_t first, bool two, uint8_t second, uint8_t *buf, uint
   return ok && !bus_err;
 }
 static bool read_block(uint8_t blk, uint8_t *buf) { return read_mem(blk, false, 0, buf, 16); }
-static bool read_reg(uint8_t rega, uint8_t *v) { return read_mem(0xFE, true, rega, v, 1); }       // session register: block 0xFE, register address, 1 byte
+static bool read_reg(uint8_t rega, uint8_t *v) { return read_mem(0xFE, true, rega, v, 1); }
 
-// write one 16 byte block (address, block number, 16 data bytes); true if all 18 bytes were acknowledged
 static bool write_block(uint8_t blk, const uint8_t *d)
 {
   bool ok;
@@ -163,7 +226,7 @@ static bool write_block(uint8_t blk, const uint8_t *d)
   i2c_stop();
   return ok && !bus_err;
 }
-static bool ack_poll(void)                                          // the chip does not answer while it stores a block (about 4 ms)
+static bool ack_poll(void)
 {
   bus_err = false;
   i2c_start();
@@ -178,38 +241,63 @@ static void pins_save_on(void)
   CMU->CLKEN0 |= CMU_CLKEN0_GPIO;
   for (int k = 0; k < 3; k++) { sv_mode[k] = get_mode(pin_p[k], pin_n[k]); sv_dout[k] = (GPIO->P[pin_p[k]].DOUT >> pin_n[k]) & 1u; }
   sda_rel(); scl_rel();
-  cfg(PWR_P, PWR_N, 4, 1);                                            // supply on
+  cfg(PWR_P, PWR_N, 4, 1);
 }
 static void pins_back(void)
 {
   for (int k = 0; k < 3; k++) cfg(pin_p[k], pin_n[k], sv_mode[k], sv_dout[k]);
 }
+
 static void finish(uint8_t state)
 {
-  if (ns != NS_IDLE) { pins_back(); }
-  addr = ADDR;
+  if (ns != NS_IDLE) pins_back();
   ns = NS_IDLE; nf.state = state; nf_changed = true;
 }
 static void leave_tap(void) { fd_tap_off(); pins_back(); ns = NS_IDLE; }
 
 void nfc_stop(void)
 {
+  deep_idle = false;
   if (ns == NS_TAP || ns == NS_TAP_UP) leave_tap();
   else if (ns != NS_IDLE) finish(nf.state == 1 ? 2 : nf.state);
 }
 void nfc_reset(void) { nfc_stop(); }
+
+void nfc_deep_prep(bool enter)
+{
+  if (enter) {
+    if (ns == NS_TAP || ns == NS_TAP_UP) {
+      pins_back();
+      ns = NS_IDLE;
+    }
+    fd_tap_on(true);
+    if (rd(FD_P, FD_N)) fd_armed = 1;
+    deep_idle = true;
+  } else if (deep_idle) {
+    if (rd(FD_P, FD_N) == 0) {
+      deep_idle = false;
+      if (tap_en && !tap_hold && !tap_wait) {
+        pins_save_on();
+        fd_tap_on(true);
+        ns = NS_TAP_UP;
+        nf_next = RAIL_GetTime() + PWRUP_US;
+        tap_base = false;
+        nak_run = 0;
+      }
+    }
+  }
+}
 
 static bool begin(uint8_t mode)
 {
   nfc_stop();
   memset(&nf, 0, sizeof(nf));
   nf.state = 1; nf.mode = mode;
-  addr = ADDR;
   pins_save_on();
   ns = NS_PWRUP; step = 0; sub = 0; ackn = 0; nak_run = 0;
   wretry = 0; wr_nak = 0xFF;
   nf_t0 = RAIL_GetTime(); nf_next = nf_t0 + PWRUP_US;
-  if (mode == NFC_M_WRITE) {                                        // a write starts from a reset chip: a stuck EEPROM cycle (NS_REG: EEPROM_WR_BUSY) clears only when the supply is off for a moment
+  if (mode == NFC_M_WRITE) {
     cfg(PWR_P, PWR_N, 4, 0); ns = NS_PWRDN; nf_next = nf_t0 + PWRDN_US;
   }
   nf_changed = true;
@@ -231,14 +319,15 @@ bool nfc_write_start(uint8_t nblocks)
 {
   if (nblocks < 1 || nblocks > NFC_WBUF_BLOCKS) return false;
   if ((wbuf_have & ((1u << nblocks) - 1u)) != ((1u << nblocks) - 1u)) return false;
-  if (wbuf[0][0] != 0x03 || wbuf[0][1] == 0 || wbuf[0][1] == 0xFF || 2u + wbuf[0][1] > 16u * nblocks) return false;     // an NDEF message TLV that fits
+  if (wbuf[0][0] != 0x03 || wbuf[0][1] == 0 || wbuf[0][1] == 0xFF || 2u + wbuf[0][1] > 16u * nblocks) return false;
   wn = nblocks;
   return begin(NFC_M_WRITE);
 }
 
-// ---- jobs: one transaction per call
-static void job_snap(void)
+// ---- jobs: one transaction per call (gated by BLE free window)
+static bool job_snap(void)
 {
+  if (ll_free_us() < 3500u) return false;
   if (step < NFC_BLOCKS) {
     if (!read_block(nfc_block_addr[step], nf.blocks[step])) nf.fail |= (uint8_t)(1u << step);
   } else {
@@ -250,19 +339,22 @@ static void job_snap(void)
     bool any = (nf.fail & 0x3Fu) != 0x3Fu || nf.regs_ok;
     finish(any ? 2 : 3);
   }
+  return true;
 }
 
-static void job_backup(void)
+static bool job_backup(void)
 {
+  if (ll_free_us() < 3500u) return false;
   if (!read_block(step, bk[step]) && nf.op_res == NFC_R_OK) { nf.op_res = NFC_R_NOACK; nf.op_blk = step; }
   step++;
   if (step >= NFC_BK_BLOCKS) finish(nf.op_res == NFC_R_OK ? 2 : 3);
+  return true;
 }
 
 static void fail_op(uint8_t res, uint8_t blk)
 {
   nf.op_res = res; nf.op_blk = blk;
-  if (nf.mode == NFC_M_WRITE || nf.mode == NFC_M_UNLOCK) {            // what the page needs to tell why: the byte that was refused and the status register
+  if (nf.mode == NFC_M_WRITE || nf.mode == NFC_M_UNLOCK) {
     uint8_t v = 0;
     nf.fail = wr_nak;
     if (read_reg(NFC_LIVE_NS_REG, &v)) { nf.regs[NFC_LIVE_NS_REG] = v; nf.regs_ok |= (uint8_t)(1u << NFC_LIVE_NS_REG); nf.ns_valid = 1; nf.field_now = v & 1u; }
@@ -270,78 +362,117 @@ static void fail_op(uint8_t res, uint8_t blk)
   finish(3);
 }
 
-static void job_write(void)                                         // blocks 1..wn: sub 0 write, 1 wait for the chip, 2 read back
+static bool job_write(void)
 {
   uint8_t blk = (uint8_t)(1u + step);
+  if (ll_free_us() < (sub == 1 ? 1500u : 4000u)) return false;
   if (sub == 0) {
     if (!write_block(blk, wbuf[step])) {
-      if (++wretry < WRITE_RETRY_MAX) { nf_next = RAIL_GetTime() + 50000u; return; }
-      fail_op(NFC_R_NOACK, blk); return;
+      if (++wretry < WRITE_RETRY_MAX) { nf_next = RAIL_GetTime() + 50000u; return false; }
+      fail_op(NFC_R_NOACK, blk); return true;
     }
     sub = 1; ackn = 0; wretry = 0;
   } else if (sub == 1) {
     if (ack_poll()) sub = 2; else if (++ackn >= ACK_POLL_MAX) fail_op(NFC_R_GONE, blk);
   } else {
-    if (!read_block(blk, tmp)) { fail_op(NFC_R_NOACK, blk); return; }
-    if (memcmp(tmp, wbuf[step], 16) != 0) { fail_op(NFC_R_VERIFY, blk); return; }
+    if (!read_block(blk, tmp)) { fail_op(NFC_R_NOACK, blk); return true; }
+    if (memcmp(tmp, wbuf[step], 16) != 0) { fail_op(NFC_R_VERIFY, blk); return true; }
     sub = 0; step++;
     if (step >= wn) finish(2);
   }
+  return true;
 }
 
-static void job_unlock(void)
+static bool job_unlock(void)
 {
+  uint32_t need = (step == 2 || step == 6) ? 1500u : 4000u;
+  if (ll_free_us() < need) return false;
   switch (step) {
-    case 0:                                                         // block 0: read, check, build the new one
-      if (!read_block(0x00, ub0)) { fail_op(NFC_R_NOACK, 0x00); return; }
-      if (ub0[0] != 0x04 || ub0[12] != 0xE1) { fail_op(NFC_R_REFUSED, 0x00); return; }       // not what the chip is known to hold: nothing is written
-      ub0[0] = un_b0;                                               // byte 0 of block 0 sets the I2C address: it is written with the value the rescue found for 0x55
-      ub0[10] = 0x00; ub0[11] = 0x00;                               // static lock bytes
+    case 0:
+      if (!read_block(0x00, ub0)) { fail_op(NFC_R_NOACK, 0x00); return true; }
+      if (ub0[0] != 0x04 || ub0[12] != 0xE1) { fail_op(NFC_R_REFUSED, 0x00); return true; }
+      ub0[0] = un_b0;
+      ub0[10] = 0x00; ub0[11] = 0x00;
       step = 1; break;
-    case 1: if (!write_block(0x00, ub0)) { if (++wretry < WRITE_RETRY_MAX) { nf_next = RAIL_GetTime() + 50000u; break; } fail_op(NFC_R_NOACK, 0x00); return; } step = 2; ackn = 0; wretry = 0; break;
+    case 1:
+      if (!write_block(0x00, ub0)) {
+        if (++wretry < WRITE_RETRY_MAX) { nf_next = RAIL_GetTime() + 50000u; return false; }
+        fail_op(NFC_R_NOACK, 0x00); return true;
+      }
+      step = 2; ackn = 0; wretry = 0; break;
     case 2: if (ack_poll()) step = 3; else if (++ackn >= ACK_POLL_MAX) fail_op(NFC_R_GONE, 0x00); break;
     case 3:
-      if (!read_block(0x00, tmp)) { fail_op(NFC_R_GONE, 0x00); return; }
-      if (tmp[10] != 0 || tmp[11] != 0 || tmp[12] != ub0[12] || tmp[13] != ub0[13] || tmp[14] != ub0[14]) { fail_op(NFC_R_VERIFY, 0x00); return; }
+      if (!read_block(0x00, tmp)) { fail_op(NFC_R_GONE, 0x00); return true; }
+      if (tmp[10] != 0 || tmp[11] != 0 || tmp[12] != ub0[12] || tmp[13] != ub0[13] || tmp[14] != ub0[14]) { fail_op(NFC_R_VERIFY, 0x00); return true; }
       step = 4; break;
-    case 4:                                                         // block 0x38: the dynamic lock bytes
-      if (!read_block(0x38, ub38)) { fail_op(NFC_R_NOACK, 0x38); return; }
+    case 4:
+      if (!read_block(0x38, ub38)) { fail_op(NFC_R_NOACK, 0x38); return true; }
       ub38[8] = 0x00; ub38[9] = 0x00; ub38[10] = 0x00;
       step = 5; break;
-    case 5: if (!write_block(0x38, ub38)) { if (++wretry < WRITE_RETRY_MAX) { nf_next = RAIL_GetTime() + 50000u; break; } fail_op(NFC_R_NOACK, 0x38); return; } step = 6; ackn = 0; wretry = 0; break;
+    case 5:
+      if (!write_block(0x38, ub38)) {
+        if (++wretry < WRITE_RETRY_MAX) { nf_next = RAIL_GetTime() + 50000u; return false; }
+        fail_op(NFC_R_NOACK, 0x38); return true;
+      }
+      step = 6; ackn = 0; wretry = 0; break;
     case 6: if (ack_poll()) step = 7; else if (++ackn >= ACK_POLL_MAX) fail_op(NFC_R_GONE, 0x38); break;
     default:
-      if (!read_block(0x38, tmp)) { fail_op(NFC_R_NOACK, 0x38); return; }
-      if (tmp[8] != 0 || tmp[9] != 0 || tmp[10] != 0) { fail_op(NFC_R_VERIFY, 0x38); return; }
+      if (!read_block(0x38, tmp)) { fail_op(NFC_R_NOACK, 0x38); return true; }
+      if (tmp[8] != 0 || tmp[9] != 0 || tmp[10] != 0) { fail_op(NFC_R_VERIFY, 0x38); return true; }
       finish(2);
       break;
   }
+  return true;
 }
 
 // ---- tap mode
-static void tap_step(uint32_t now)
+static bool tap_step(uint32_t now)
 {
   uint8_t v = 0;
-  if (tap_hold || !tap_en) { leave_tap(); return; }
+  if (tap_hold || !tap_en) { leave_tap(); return true; }
+  if (ll_free_us() < 1500u) return false;
   if (read_reg(NFC_LIVE_NS_REG, &v)) {
     nak_run = 0;
     uint8_t f = v & 1u;
-    if (!tap_base) { tap_base = true; tap_prev = f; tap_absent = f ? 0 : 100; }                  // the first reading is the starting point, never a tap
-    else {
-      if (f) { if (!tap_prev && tap_absent >= TAP_ABSENT_POLLS) { tap_count++; if (!tap_pending) tap_pending = 1; } tap_absent = 0; }
-      else if (tap_absent < 100) tap_absent++;
+    tap_polls++;
+    tap_field = f;
+    if (!tap_base) {
+      tap_base = true; tap_prev = f; tap_absent = f ? 0 : 100;
+    } else {
+      if (f) {
+        if (!tap_prev && tap_absent >= TAP_ABSENT_POLLS) tap_emit(false);
+        tap_absent = 0;
+      } else {
+        if (tap_absent < 100) tap_absent++;
+        if (!fd_seen_low && tap_absent >= TAP_ABSENT_POLLS) tap_wait_rel = false;
+      }
       tap_prev = f;
     }
-  } else if (tap_naks++, ++nak_run >= LIVE_NAK_MAX) { leave_tap(); tap_retry_at = now + TAP_RETRY_US; tap_wait = true; }
+  } else if (tap_naks++, ++nak_run >= LIVE_NAK_MAX) {
+    leave_tap();
+    tap_retry_at = now + TAP_RETRY_US;
+    tap_wait = true;
+  }
+  return true;
 }
 
 void nfc_poll(void)
 {
   uint32_t now = RAIL_GetTime();
   if (ns == NS_IDLE) {
+    if (deep_idle) {
+      fd_tap_sample(now);
+      if (rd(FD_P, FD_N) != 0) return;
+      deep_idle = false;
+    }
     if (tap_wait && (int32_t)(now - tap_retry_at) >= 0) tap_wait = false;
     if (tap_en && !tap_hold && !tap_wait) {
-      pins_save_on(); fd_tap_on(); ns = NS_TAP_UP; nf_next = now + PWRUP_US; tap_base = false; nak_run = 0;
+      pins_save_on();
+      fd_tap_on(fd_on);
+      ns = NS_TAP_UP;
+      nf_next = now + PWRUP_US;
+      tap_base = false;
+      nak_run = 0;
     }
     return;
   }
@@ -352,13 +483,15 @@ void nfc_poll(void)
     case NS_PWRDN: cfg(PWR_P, PWR_N, 4, 1); ns = NS_PWRUP; nf_next = now + PWRUP_US; break;
     case NS_PWRUP: ns = NS_RUN; nf_next = now; break;
     case NS_TAP_UP: ns = NS_TAP; nf_next = now; break;
-    case NS_TAP: nf_next = now + TAP_PERIOD_US; tap_step(now); break;
+    case NS_TAP:
+      if (tap_step(now)) nf_next = now + TAP_PERIOD_US;
+      break;
     case NS_RUN:
       switch (nf.mode) {
-        case NFC_M_SNAP:   nf_next = now + PACE_US; job_snap(); break;
-        case NFC_M_BACKUP: nf_next = now + PACE_US; job_backup(); break;
-        case NFC_M_WRITE:  nf_next = now + PACE_US; job_write(); break;
-        case NFC_M_UNLOCK: nf_next = now + PACE_US; job_unlock(); break;
+        case NFC_M_SNAP:   if (job_snap()) nf_next = now + PACE_US; break;
+        case NFC_M_BACKUP: if (job_backup()) nf_next = now + PACE_US; break;
+        case NFC_M_WRITE:  if (job_write()) nf_next = now + PACE_US; break;
+        case NFC_M_UNLOCK: if (job_unlock()) nf_next = now + PACE_US; break;
         default:           break;
       }
       break;

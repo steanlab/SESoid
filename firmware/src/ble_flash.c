@@ -1,4 +1,4 @@
-// SES V300, BLE stage 3: external SPI flash, see ble_flash.h
+// SES V300: external SPI flash, see ble_flash.h
 #include <string.h>
 #include "ble_flash.h"
 #include "ble_diag.h"
@@ -16,11 +16,13 @@
 #define MISO_PORT 0
 #define MISO_PIN  4
 
-#define SPI_HALF_LOOPS 2u              // delay loops per half clock period, about 1.5 MHz SPI clock at 38.4 MHz CPU
-
 #define SLICE_PAGE_US  2600u           // radio-free time needed to program or read one page in one go (bit-banged)
 #define SLICE_READ_US  2600u
 #define BUSY_TMO_US    3000000u        // sector erase of this chip takes about 45 ms typically, 400 ms at most
+
+#define DEMCR      (*(volatile uint32_t *)0xE000EDFCu)
+#define DWT_CTRL   (*(volatile uint32_t *)0xE0001000u)
+#define DWT_CYCCNT (*(volatile uint32_t *)0xE0001004u)
 
 volatile fl_result_t fl_res;
 volatile bool fl_done;
@@ -30,6 +32,8 @@ static fl_state_t st;
 static uint32_t wr_lo = FL_TEST_LO, wr_hi = FL_TEST_END;
 static uint32_t cur_addr, off, t0, last_sr_us;
 static uint8_t page_buf[FL_PAGE];
+static uint32_t half_cycles = 19u;
+static bool use_dwt;
 
 static inline void pin_set(int port, int pin) { GPIO->P_SET[port].DOUT = 1u << pin; }
 static inline void pin_clr(int port, int pin) { GPIO->P_CLR[port].DOUT = 1u << pin; }
@@ -44,7 +48,28 @@ static void setmode(int port, int pin, uint32_t mode)
   }
 }
 
-static inline void dly(void) { for (volatile uint32_t i = 0; i < SPI_HALF_LOOPS; i++) { } }
+static void dwt_init(void)
+{
+  DEMCR |= (1u << 24);
+  DWT_CTRL |= 1u;
+  uint32_t a = DWT_CYCCNT;
+  for (volatile int i = 0; i < 50; i++) { }
+  use_dwt = (DWT_CYCCNT != a);
+  uint32_t mhz = SystemCoreClock / 1000000u;
+  if (mhz == 0) mhz = 38u;
+  half_cycles = mhz / 2u;              // ~500 ns half period (~1 MHz SPI regardless of compiler optimization)
+  if (half_cycles < 12u) half_cycles = 12u;
+}
+
+static inline void dly(void)
+{
+  if (use_dwt) {
+    uint32_t t0_c = DWT_CYCCNT;
+    while ((uint32_t)(DWT_CYCCNT - t0_c) < half_cycles) { }
+  } else {
+    for (volatile uint32_t i = 0; i < 4u; i++) { }
+  }
+}
 
 static void wbyte(uint32_t b)
 {
@@ -71,7 +96,7 @@ static uint32_t rbyte(void)
 }
 
 static inline void cs_low(void) { pin_clr(CS_PORT, CS_PIN); }
-static inline void cs_high(void) { pin_set(CS_PORT, CS_PIN); for (volatile int i = 0; i < 20; i++) { } }
+static inline void cs_high(void) { pin_set(CS_PORT, CS_PIN); dly(); dly(); }
 
 static void cmd0(uint32_t c) { cs_low(); wbyte(c); cs_high(); }
 static uint32_t rd_reg(uint32_t c) { cs_low(); wbyte(c); uint32_t v = rbyte(); cs_high(); return v; }
@@ -85,6 +110,7 @@ void fl_init(void)
 {
   wr_lo = FL_TEST_LO; wr_hi = FL_TEST_END;
   CMU->CLKEN0 |= CMU_CLKEN0_GPIO;
+  dwt_init();
   pin_set(CS_PORT, CS_PIN);
   pin_clr(CLK_PORT, CLK_PIN);
   setmode(CS_PORT, CS_PIN, 4);       // push-pull

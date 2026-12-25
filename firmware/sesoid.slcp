@@ -40,12 +40,13 @@ include:
   - {path: ble_up.h}
 sdk: {id: gecko_sdk, version: 4.4.1}
 toolchain_settings:
-- {value: debug, option: optimize}
+- {value: size, option: optimize}
 component:
 - {id: EFR32FG22C121F256GM40}
 - {id: device_init}
 - {id: power_manager}
 - {id: emlib_iadc}
+- {id: emlib_gpio}
 - {id: radio_config_simple_rail_singlephy}
 - instance: [inst0]
   id: rail_util_init

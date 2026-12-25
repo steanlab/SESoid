@@ -82,6 +82,7 @@ typedef struct {
   uint32_t prep_idx;
   uint8_t  prep_nesn;
   uint8_t  prep_len;          // bytes written to the TX FIFO (header + payload)
+  uint8_t  prep_hdr0;
   uint8_t  cur_chan;
   uint32_t last_rx_start;
   uint32_t last_rx_total;
@@ -214,6 +215,7 @@ static void prepare_next(RAIL_Handle_t h)
   c.prep_idx = idx;
   c.prep_nesn = nesn;
   c.prep_len = (uint8_t)(2u + len);
+  c.prep_hdr0 = pkt[0];
   c.prep_valid = true;
 }
 
@@ -312,7 +314,7 @@ static void tx_isr(RAIL_Handle_t h)
         c.gap_err_n++;
       }
     }
-    trace_add((uint8_t)(0x80u | c.cur_chan), (uint8_t)(1u | 0u), c.prep_len);
+    trace_add((uint8_t)(0x80u | c.cur_chan), c.prep_hdr0, c.prep_len);
   }
   prepare_next(h);
 }

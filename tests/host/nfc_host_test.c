@@ -111,6 +111,7 @@ static void sim(void)
   chip(sda_m && !slave_low, scl_m);
 }
 uint32_t RAIL_GetTime(void) { now_us += step_us; sim(); return now_us; }
+uint32_t ll_free_us(void) { return 100000u; }
 
 static void world(void)
 {
@@ -197,18 +198,20 @@ static void test_tap(void)
   field = 1; advance(60000u);                                   // FD goes low while the register reads fail
   CHECK(nfc_tap_take(), "FD low after high: a tap without the register");
   advance(100000u); CHECK(!nfc_tap_take(), "FD kept low: not again");
-  dead = 0; fd_on = 0; field = 0; advance(7000000u);
-
+  dead = 0; fd_on = 1; field = 0; advance(600000u);
+  field = 1; advance(600000u);
+  CHECK(nfc_tap_count() == 4, "FD + NS_REG together must count one tap, not two (%u)", nfc_tap_count());
+  fd_on = 0; field = 0; advance(7000000u);
   printf("tap mode: held off by the pin tools, resumes\n");
   field = 0; advance(1000000u);
   nfc_hold(true); advance(500000u);
   CHECK(!nfc_tap_running() && pins_same(&saved), "hold: tap mode left, pins back");
   field = 1; advance(1000000u);
-  CHECK(nfc_tap_count() == 2, "no taps counted while held");
+  CHECK(nfc_tap_count() == 4, "no taps counted while held");
   nfc_hold(false); advance(1000000u);
-  CHECK(nfc_tap_running() && nfc_tap_count() == 2, "back after the hold, a phone already there is the starting point, not a tap");
+  CHECK(nfc_tap_running() && nfc_tap_count() == 4, "back after the hold, a phone already there is the starting point, not a tap");
   field = 0; advance(800000u); field = 1; advance(600000u);
-  CHECK(nfc_tap_count() == 3, "a new tap after that (%u)", nfc_tap_count());
+  CHECK(nfc_tap_count() == 5, "a new tap after that (%u)", nfc_tap_count());
 
   printf("tap mode: a tool takes over and gives it back\n");
   field = 0; advance(500000u);

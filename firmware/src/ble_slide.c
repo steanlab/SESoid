@@ -1,4 +1,4 @@
-// SES V300 (not badge154): slideshow logic, see ble_slide.h
+// SES V300: slideshow logic, see ble_slide.h
 #include <string.h>
 #include "ble_slide.h"
 #include "ble_batt.h"
@@ -14,6 +14,8 @@
 #define ENTRY_SIZE  256u
 #define ENTRY_MAGIC 0x31534553u            // "SES1"
 
+static const uint32_t cfg_secs[2] = { FL_CFG_A, FL_CFG_B };
+
 static slide_cfg_t cfg;
 static slot_info_t slots[FL_SLOTS + 1];     // index 1..10
 static uint8_t cur_slot;
@@ -21,7 +23,10 @@ static uint8_t clean_seq[5];               // fill colour codes of the running c
 static uint8_t clean_len, clean_pos;       // sequence length / next step (clean_len 0 = none running)
 static uint8_t clean_slot;                 // a white full-screen update is running; this slide follows it (0 = none)
 static uint8_t changes;                    // slide changes since the last full-screen update
-static uint32_t log_next;                  // index of the first free log entry (LOG_ENTRIES = full)
+static uint32_t cfg_sec = FL_CFG_B;        // active settings sector (ping-pong between FL_CFG_A and FL_CFG_B)
+static uint32_t prog_sec = FL_CFG_B;       // sector currently being erased/programmed
+static uint32_t cfg_seq;                   // sequence counter of the newest valid entry
+static uint32_t log_next;                  // index of the first free log entry in cfg_sec (LOG_ENTRIES = full)
 static bool persist_pending;
 
 typedef enum { P_IDLE, P_ERASE, P_PROG } pstate_t;
@@ -82,7 +87,7 @@ static void sanitize(slide_cfg_t *c)
 }
 
 // ---- settings log ----------------------------------------------------------------------------------------------------
-static void pack_entry(uint8_t *e, const slide_cfg_t *c)
+static void pack_entry(uint8_t *e, const slide_cfg_t *c, uint32_t seq)
 {
   memset(e, 0xFF, ENTRY_SIZE);
   wr32(e, ENTRY_MAGIC);
@@ -90,18 +95,22 @@ static void pack_entry(uint8_t *e, const slide_cfg_t *c)
   e[5] = c->enabled; e[6] = c->mode; e[7] = (uint8_t)c->mask;
   e[8] = (uint8_t)c->interval_min; e[9] = (uint8_t)(c->interval_min >> 8);
   e[10] = (uint8_t)c->temp_c; e[11] = (uint8_t)c->tx_dbm;
-  e[12] = c->nfc;                          // was reserved (0) in older entries, which therefore read as "off"
+  e[12] = c->nfc;
   e[13] = (uint8_t)(c->mask >> 8); e[14] = c->clean_n; e[15] = c->clean_mode;
   e[16] = c->batt_low; e[17] = c->batt_crit; e[18] = c->flags;
+  wr32(e + 20, seq);
   memcpy(e + 24, secret, 8);
   wr32(e + 32, up_crc32(0, e, 32));
 }
 
-static bool unpack_entry(const uint8_t *e, slide_cfg_t *c)
+static bool unpack_entry(const uint8_t *e, slide_cfg_t *c, uint32_t *seq, uint8_t sec_out[8])
 {
   if (rd32(e) != ENTRY_MAGIC || e[4] != 4 || rd32(e + 32) != up_crc32(0, e, 32)) return false;
-  memcpy(secret, e + 24, 8); have_secret = true;
-  c->enabled = e[5]; c->mode = e[6]; c->mask = (uint16_t)(e[7] | (e[13] << 8)); c->clean_n = e[14]; c->clean_mode = e[15]; c->batt_low = e[16]; c->batt_crit = e[17]; c->flags = e[18] == 0xFFu ? 0u : e[18];     // 0xFF = an entry written before the flags existed
+  uint32_t q = rd32(e + 20);
+  *seq = (q == 0xFFFFFFFFu) ? 0u : q;      // legacy entries before ping-pong had 0xFFFFFFFF
+  memcpy(sec_out, e + 24, 8);
+  c->enabled = e[5]; c->mode = e[6]; c->mask = (uint16_t)(e[7] | (e[13] << 8)); c->clean_n = e[14]; c->clean_mode = e[15];
+  c->batt_low = e[16]; c->batt_crit = e[17]; c->flags = e[18] == 0xFFu ? 0u : e[18];
   c->interval_min = (uint16_t)(e[8] | (e[9] << 8));
   c->temp_c = (int8_t)e[10]; c->tx_dbm = (int8_t)e[11]; c->nfc = e[12];
   sanitize(c);
@@ -113,24 +122,61 @@ static void load_settings(void)
   uint8_t e[40];
   set_defaults(&cfg);
   have_secret = false;
-  log_next = LOG_ENTRIES;
-  bool free_found = false;
-  for (uint32_t i = 0; i < LOG_ENTRIES; i++) {
-    int guard = 0;
-    while (!fl_read_page(FL_CFG_SECTOR + i * ENTRY_SIZE, e, sizeof(e)) && guard++ < 1000) { }
-    if (e[0] == 0xFF && e[1] == 0xFF && e[2] == 0xFF && e[3] == 0xFF) {
-      if (!free_found) { log_next = i; free_found = true; }
-      continue;
+  uint32_t best_seq = 0;
+  bool best_valid = false;
+  uint32_t best_sec = FL_CFG_B;
+  uint32_t best_free = LOG_ENTRIES;
+  slide_cfg_t best_cfg = cfg;
+  uint8_t best_sec_bytes[8];
+  uint32_t b_free = LOG_ENTRIES;
+
+  for (int s = 0; s < 2; s++) {
+    uint32_t sec = cfg_secs[s];
+    uint32_t free_i = LOG_ENTRIES;
+    bool free_found = false;
+    slide_cfg_t sec_cfg;
+    uint32_t sec_seq = 0;
+    uint8_t sec_bytes[8];
+    bool sec_valid = false;
+    for (uint32_t i = 0; i < LOG_ENTRIES; i++) {
+      int guard = 0;
+      while (!fl_read_page(sec + i * ENTRY_SIZE, e, sizeof(e)) && guard++ < 1000) { }
+      if (e[0] == 0xFF && e[1] == 0xFF && e[2] == 0xFF && e[3] == 0xFF) {
+        if (!free_found) { free_i = i; free_found = true; }
+        continue;
+      }
+      slide_cfg_t c;
+      uint32_t q;
+      uint8_t tmp_sec[8];
+      if (unpack_entry(e, &c, &q, tmp_sec)) {
+        if (!sec_valid || q >= sec_seq) {
+          sec_cfg = c; sec_seq = q; memcpy(sec_bytes, tmp_sec, 8); sec_valid = true;
+        }
+      }
     }
-    slide_cfg_t c;
-    if (unpack_entry(e, &c)) cfg = c;
+    if (sec == FL_CFG_B) b_free = free_i;
+    if (sec_valid && (!best_valid || sec_seq >= best_seq)) {
+      best_cfg = sec_cfg; best_seq = sec_seq; memcpy(best_sec_bytes, sec_bytes, 8);
+      best_sec = sec; best_free = free_i; best_valid = true;
+    }
   }
-  if (!have_secret) {                      // first start (or the settings flash was erased): make a new secret and save it with the settings
+
+  if (best_valid) {
+    cfg = best_cfg;
+    memcpy(secret, best_sec_bytes, 8);
+    have_secret = true;
+    cfg_sec = best_sec;
+    cfg_seq = best_seq;
+    log_next = best_free;
+  } else {
     RAIL_Handle_t rh = sl_rail_util_get_handle(SL_RAIL_UTIL_HANDLE_INST0);
     uint16_t got = RAIL_GetRadioEntropy(rh, secret, sizeof(secret));
     uint32_t t = RAIL_GetTime();
     for (uint16_t i = got; i < sizeof(secret); i++) { t = t * 1664525u + 1013904223u; secret[i] = (uint8_t)(t >> 24); }
     have_secret = true;
+    cfg_sec = FL_CFG_B;
+    cfg_seq = 0;
+    log_next = b_free;
     persist_pending = true;
   }
   g_diag.sl_log_next = log_next;
@@ -138,19 +184,22 @@ static void load_settings(void)
 
 const uint8_t *slide_secret(void) { return secret; }
 
-// persist: find the next free entry (erase the sector first when the log is full), then program one page
+// persist: append to cfg_sec; when full, erase the OTHER sector first while cfg_sec keeps the valid copy intact
 static void persist_poll(void)
 {
   if (ps == P_IDLE) {
     if (!persist_pending || !up_idle() || fl_busy() || panel_flash_busy()) return;
-    fl_set_range(FL_CFG_SECTOR, FL_CFG_SECTOR + FL_SECTOR);
     if (log_next >= LOG_ENTRIES) {
-      if (!fl_start_erase(FL_CFG_SECTOR)) { fl_set_range(FL_TEST_LO, FL_TEST_END); return; }
+      prog_sec = (cfg_sec == FL_CFG_A) ? FL_CFG_B : FL_CFG_A;
+      fl_set_range(prog_sec, prog_sec + FL_SECTOR);
+      if (!fl_start_erase(prog_sec)) { fl_set_range(FL_TEST_LO, FL_TEST_END); return; }
       ps = P_ERASE;
     } else {
-      pack_entry(entry, &cfg);
-      if (!fl_start_program(FL_CFG_SECTOR + log_next * ENTRY_SIZE, entry)) { fl_set_range(FL_TEST_LO, FL_TEST_END); return; }
-      persist_pending = false;             // the values that go into the entry are the ones in `cfg` right now
+      prog_sec = cfg_sec;
+      fl_set_range(prog_sec, prog_sec + FL_SECTOR);
+      pack_entry(entry, &cfg, cfg_seq + 1u);
+      if (!fl_start_program(prog_sec + log_next * ENTRY_SIZE, entry)) { fl_set_range(FL_TEST_LO, FL_TEST_END); return; }
+      persist_pending = false;
       ps = P_PROG;
     }
     return;
@@ -159,12 +208,12 @@ static void persist_poll(void)
   if (fl_busy() || !fl_done) return;
   fl_done = false;
   if (ps == P_ERASE) {
-    if (fl_res.result == FLR_OK) log_next = 0;
-    ps = P_IDLE;                           // the program step follows on the next call (persist_pending is still set)
-    if (fl_res.result != FLR_OK) persist_pending = false;
+    if (fl_res.result == FLR_OK) { cfg_sec = prog_sec; log_next = 0; }
+    else persist_pending = false;
+    ps = P_IDLE;
   } else {
-    if (fl_res.result == FLR_OK) { log_next++; g_diag.sl_saves++; }
-    else if (fl_res.result == FLR_VERIFY) { log_next++; persist_pending = false; }       // a half-written entry cannot be written again: skip it (it is ignored on load), the next save uses the next one
+    if (fl_res.result == FLR_OK) { cfg_seq++; log_next++; g_diag.sl_saves++; }
+    else if (fl_res.result == FLR_VERIFY) { log_next++; persist_pending = false; }
     ps = P_IDLE;
   }
   g_diag.sl_log_next = log_next;
@@ -229,7 +278,6 @@ void slide_set_cfg(const slide_cfg_t *c)
   batt_set_thresholds((uint16_t)(2000u + 10u * cfg.batt_low), (uint16_t)(2000u + 10u * cfg.batt_crit));
   if (tx_changed) tx_apply_due = true;
   if (changed) persist_pending = true;
-  // new interval / on-off: restart the countdown from now
   due_s = cfg.enabled ? uptime_s + (uint32_t)cfg.interval_min * 60u : 0xFFFFFFFFu;
   g_diag.sl_cfgmask = cfg.mask;
 }
@@ -274,7 +322,7 @@ uint8_t slide_clean(uint8_t mode)
   if (mode > 2u) mode = 0u;
   if (panel_busy()) return SLR_PANEL_BUSY;
   if (!up_idle() || ps != P_IDLE || fl_busy() || slide_scanning() || clean_len) return SLR_FLASH_BUSY;
-  static const uint8_t seq[3][5] = { {1, 0, 0, 0, 0}, {0, 1, 0, 0, 0}, {0, 1, 3, 2, 1} };       // 0 black, 1 white, 2 yellow, 3 red
+  static const uint8_t seq[3][5] = { {1, 0, 0, 0, 0}, {0, 1, 0, 0, 0}, {0, 1, 3, 2, 1} };
   static const uint8_t len[3] = { 1, 2, 5 };
   for (uint8_t i = 0; i < 5; i++) clean_seq[i] = seq[mode][i];
   if (!panel_show_fill(clean_seq[0])) return SLR_PANEL_BUSY;
@@ -286,11 +334,11 @@ uint8_t slide_clean(uint8_t mode)
 uint8_t slide_next(void)
 {
   uint8_t s = pick_next();
-  if (!s) {                                // nothing in the playlist: fall back to any showable slot
+  if (!s) {
     for (uint8_t i = 1; i <= FL_SLOTS && !s; i++) if (slots[i].show) s = i;
   }
   if (!s) return SLR_BAD_SLOT;
-  if (cfg.clean_n && batt_level() != BATT_CRIT && (uint8_t)(changes + 1u) >= cfg.clean_n) {          // every N-th change goes through a cleaning sequence first
+  if (cfg.clean_n && batt_level() != BATT_CRIT && (uint8_t)(changes + 1u) >= cfg.clean_n) {
     uint8_t r = slide_clean(cfg.clean_mode);
     if (r != SLR_OK) return r;
     clean_slot = s;
@@ -329,8 +377,8 @@ void slide_init(void)
   last_us = RAIL_GetTime();
   rng ^= last_us;
   scan_wanted = true;
-  for (int guard = 0; guard < 100 && slide_scanning(); guard++) scan_poll();      // not connected: this takes a few milliseconds
-  due_s = 0xFFFFFFFFu;                     // the countdown starts when the boot splash is finished
+  for (int guard = 0; guard < 100 && slide_scanning(); guard++) scan_poll();
+  due_s = 0xFFFFFFFFu;
   if (!PANEL_SPLASH_ENABLE && cfg.enabled) due_s = (uint32_t)cfg.interval_min * 60u;
   g_diag.sl_cfgmask = cfg.mask;
 }
@@ -342,7 +390,6 @@ void slide_poll(void)
   last_us = now;
   while (acc_us >= 1000000u) { acc_us -= 1000000u; uptime_s++; }
 
-  // a panel update has just finished: remember, tell the phone, restart the countdown
   bool busy = panel_busy();
   if (was_busy && !busy) {
     ev_status = (uint8_t)panel_status(); ev_err = panel_error(); ev_src = (uint8_t)panel_source(); ev_shown = panel_shown();
@@ -350,29 +397,29 @@ void slide_poll(void)
     due_s = cfg.enabled ? uptime_s + (uint32_t)cfg.interval_min * 60u : 0xFFFFFFFFu;
   }
   was_busy = busy;
-  if (clean_len && !busy) {                            // the cleaning sequence goes on step by step, then the slide follows
+  if (clean_len && !busy) {
     if (clean_pos < clean_len) {
       if (panel_show_fill(clean_seq[clean_pos])) clean_pos++;
     } else {
       clean_len = 0; clean_pos = 0;
     }
   }
-  if (clean_slot && !busy && !clean_len) {             // the cleaning is done: now the slide itself
+  if (clean_slot && !busy && !clean_len) {
     if (start_show(clean_slot) == SLR_OK) clean_slot = 0;
-    else if (!panel_busy() && up_idle() && ps == P_IDLE && !fl_busy() && !slide_scanning() && !slots[clean_slot].show) clean_slot = 0;   // the slide vanished
+    else if (!panel_busy() && up_idle() && ps == P_IDLE && !fl_busy() && !slide_scanning() && !slots[clean_slot].show) clean_slot = 0;
   }
 
   bool idle = up_idle();
-  if (idle && !was_up_idle) scan_wanted = true;        // an upload / verify has just ended: the slot table may have changed
+  if (idle && !was_up_idle) scan_wanted = true;
   was_up_idle = idle;
 
   if (tx_apply_due && (!ll_connected() || ll_free_us() > 2000u)) slide_apply_tx();
   persist_poll();
   scan_poll();
 
-  batt_poll(uptime_s, !busy && ps == P_IDLE && up_idle() && !fl_busy() && !clean_len && (!ll_connected() || ll_free_us() > 2000u));       // not inside a connection event
+  batt_poll(uptime_s, !busy && ps == P_IDLE && up_idle() && !fl_busy() && !clean_len && (!ll_connected() || ll_free_us() > 2000u));
   if (cfg.enabled && due_s != 0xFFFFFFFFu && (int32_t)(uptime_s - due_s) >= 0 && !busy && batt_level() != BATT_CRIT) {
-    if (slide_next() != SLR_OK) due_s = uptime_s + 30u;           // nothing to show or the flash is in use: look again soon
+    if (slide_next() != SLR_OK) due_s = uptime_s + 30u;
   }
   g_diag.sl_due_s = slide_next_in_s();
 }

@@ -171,7 +171,7 @@ int main(void)
   CHECK(slide_cfg()->interval_min == 26, "after wrap: interval %u", slide_cfg()->interval_min);
   // a corrupt newest entry is skipped
   uint32_t used = g_diag.sl_log_next; CHECK(used >= 1 && used < 16, "log index %u", used);
-  mem[FL_CFG_SECTOR + (used - 1) * 256 + 8] ^= 0x55;
+  mem[FL_CFG_A + (used - 1) * 256 + 8] ^= 0x55;
   slide_init();
   CHECK(slide_cfg()->interval_min != 26 && slide_cfg()->interval_min >= 10, "corrupt entry not skipped: %u", slide_cfg()->interval_min);
   // nothing outside the settings sector was written

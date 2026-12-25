@@ -71,6 +71,7 @@ bool nfc_changed(void);                     // true once when something changed 
 // tap mode
 void nfc_tap_diag(uint32_t *ns, uint32_t *polls, uint32_t *naks, uint32_t *field, uint32_t *fdtaps);   // for g_diag: state (0 idle 1 power-up 2 run 3 tap power-up 4 tap), reads of the field register, refused reads, bit 0 = last field bit from the register, bit 1 = level of the FD pin now, taps seen on the FD pin
 bool nfc_deep_ok(void);                      // no NFC job runs (only tap watching or nothing): EM2 is allowed between the polls
+void nfc_deep_prep(bool enter);              // before/after EM2 sleep: powers PC5 down while keeping PA8 pull-up active
 void nfc_tap_enable(bool on);
 void nfc_hold(bool hold);                   // true while the pin monitor or the I2C scanner own the pins: the tap mode stays out
 bool nfc_tap_take(void);                    // true once per detected tap
