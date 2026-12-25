@@ -2,7 +2,7 @@
 
 A factory tag (EFR32FG22) is **debug-locked**: over SWD it tells nothing about itself, and flashing fails with "No cores were discovered". The lock is removed by a device erase through the chip's Debug Challenge Interface. This **erases the factory firmware for good** (there is no way to copy it first); the UserData page survives. The external flash (slides) is a separate chip and is not touched.
 
-You need: a CMSIS-DAP style debug probe (SWCLK, SWDIO, GND, nRESET, tag supply), Python with `pyocd` (`pip install pyocd`), the CMSIS pack `SiliconLabs.GeckoPlatform_EFR32FG22_DFP.2025.12.1.pack` (keil.arm.com), and the firmware image `v300_ble_probe.bin`.
+You need: a CMSIS-DAP style debug probe (SWCLK, SWDIO, GND, nRESET, tag supply), Python with `pyocd` (`pip install pyocd`), the CMSIS pack `SiliconLabs.GeckoPlatform_EFR32FG22_DFP.2025.12.1.pack` (keil.arm.com), and the firmware image `sesoid.bin`.
 
 ## 1. Check the tag (changes nothing)
 
@@ -30,7 +30,7 @@ Then power the tag off for 5 s and on again and run step 1: it must say `debug l
 ## 3. Flash
 
 ```
-python tools/ble_probe.py --pack ./SiliconLabs.GeckoPlatform_EFR32FG22_DFP.2025.12.1.pack --flash v300_ble_probe.bin --watch
+python tools/ble_probe.py --pack ./SiliconLabs.GeckoPlatform_EFR32FG22_DFP.2025.12.1.pack --flash sesoid.bin --watch
 ```
 
 The image goes to address 0 (there is no bootloader). From now on the tag is controlled from the page.

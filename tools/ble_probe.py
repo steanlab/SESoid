@@ -2,7 +2,7 @@
 # SES V300, BLE stage 2: reads the diagnostic structure g_diag from the RAM of the running tag through SWD WITHOUT halting the CPU
 # (halting would break a Bluetooth connection), optionally programs a new image first.
 #
-#   python ble_probe.py --pack ./SiliconLabs.GeckoPlatform_EFR32FG22_DFP.2025.12.1.pack --flash v300_ble_probe.bin --watch
+#   python ble_probe.py --pack ./SiliconLabs.GeckoPlatform_EFR32FG22_DFP.2025.12.1.pack --flash sesoid.bin --watch
 #   python ble_probe.py --pack ./SiliconLabs.GeckoPlatform_EFR32FG22_DFP.2025.12.1.pack --watch           (only read, tag keeps running)
 #
 # Repository: steanlab/SESoid (SES V300), file tools/ble_probe.py. Writes nothing except, with --flash, the program image.

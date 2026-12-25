@@ -113,7 +113,7 @@
   <div id="hwLine" hidden></div>
   <button id="bLang" title="Language / Язык">EN</button><button class="p" id="bConn">Подключиться</button><button id="bDisc" hidden disabled>Отключиться</button><button id="bInstall" hidden title="Установить как приложение: откроется в своём окне и будет работать без интернета">Установить приложение</button><span class="pill" id="pwaPill" hidden title="Страница сохранена в браузере и откроется без интернета"><span class="dot"></span>работает офлайн</span>
 </header>
-<div id="hint" role="note"><b>Как подключиться.</b> Приложите телефон к метке (NFC) и сразу нажмите «Подключиться»: Bluetooth метки открыт 2 минуты после включения, 90 секунд после касания телефоном и 30 секунд после разрыва соединения. Кнопки управления станут доступны после подключения. <button id="bConnAll" title="Показать в окне выбора все Bluetooth-устройства без фильтра по имени: если метка видна только так, дело в имени в рекламе">Все устройства</button></div>
+<div id="hint" role="note"><b>Как подключиться.</b> Приложите телефон к метке (NFC) и сразу нажмите «Подключиться»: Bluetooth метки открыт 3 минуты после включения, 90 секунд после касания телефоном и 30 секунд после разрыва соединения. Кнопки управления станут доступны после подключения. <button id="bConnAll" title="Показать в окне выбора все Bluetooth-устройства без фильтра по имени: если метка видна только так, дело в имени в рекламе">Все устройства</button></div>
 <div id="prog" aria-live="polite"><div id="pst"></div><div id="pbar"><i></i></div><div id="pdet"></div></div>
 <nav id="tabs">
   <button data-t="edit" class="act">Изображение</button><button data-t="slots">Слоты и слайдшоу</button><button data-t="cfg">Настройки</button><button data-t="tag">Метка</button><button data-t="tools">Инструменты</button><button data-t="logt">Журнал</button>
@@ -199,12 +199,12 @@
     <div class="ctl sel"><span></span><span class="sub"><span id="cTempInfo" class="n" style="margin:0"></span></span></div>
     <div class="ctl sel"><span>Полная перерисовка</span><span class="sub"><input type="number" id="cClean" min="0" max="250" style="width:80px" disabled> смен <select id="cCleanMode" disabled><option value="0">белый</option><option value="1">чёрный + белый</option><option value="2">полный цикл (~2 мин)</option></select> <span class="n" style="margin:0">после стольких смен слайда экран сначала очищается выбранной серией заливок (убирает «призраки»); 0 — никогда. Полный цикл: чёрный, белый, красный, жёлтый, белый</span></span></div>
     <div class="ctl sel"><span>Мощность Bluetooth</span><span class="sub"><select id="cTx"></select><span id="cTxAct" class="n" style="margin:0"></span></span></div>
-    <div class="ctl sel"><span>Режимы</span><span class="sub"><label><input type="checkbox" id="cDeep" disabled> глубокий сон EM2 (экономия батареи)</label> <label><input type="checkbox" id="cOd" disabled> совместимость с OpenDisplay</label> <label><input type="checkbox" id="cTAuto" disabled> температуру для экрана брать с датчика панели</label> <label><input type="checkbox" id="cRot" disabled> повернуть экран на 180° (метка в корпусе)</label><span id="cFlagInfo" class="n" style="margin:0"></span></span></div>
+    <div class="ctl sel"><span>Режимы</span><span class="sub"><label><input type="checkbox" id="cDeep" disabled> глубокий сон EM2 (экономия батареи)</label> <label><input type="checkbox" id="cTAuto" disabled> температуру для экрана брать с датчика панели</label> <label><input type="checkbox" id="cRot" disabled> повернуть экран на 180° (метка в корпусе)</label><span id="cFlagInfo" class="n" style="margin:0"></span></span></div>
     <div class="ctl sel"><span>NFC-касание</span><span class="sub"><label><input type="checkbox" id="cNfc" disabled> касание телефоном листает слайд</label><span id="cNfcInfo" class="n" style="margin:0"></span></span></div>
     <div class="ctl sel"><span>Батарея</span><span class="sub"><span id="cBattInfo" class="n" style="margin:0">—</span><span>предупреждение <input type="number" id="cBattLow" min="2.1" max="4" step="0.05" style="width:80px" disabled> В, критический <input type="number" id="cBattCrit" min="2.05" max="4" step="0.05" style="width:80px" disabled> В <span class="n" style="margin:0">пять CR2450 параллельно; ниже критического уровня автосмена слайдов и очистка останавливаются, ручные команды работают</span></span></span></div>
     <div class="row"><button class="p" id="bCfg" disabled>Применить и сохранить в метке</button><button id="bCfgGet" disabled>Прочитать из метки</button></div>
     <p class="n">Интервал отсчитывается от конца предыдущего обновления экрана, а само обновление длится около 30 с, поэтому разумный минимум — 1–2 минуты. Настройки хранятся во flash метки (журнал на 16 записей: стирание примерно раз в 16 сохранений) и переживают перезагрузку.
-    Слабая мощность (−10 дБм и ниже) экономит батарею, но связь обрывается при удалении; изменение вступает в силу сразу, поэтому если соединение пропало — подойдите ближе. Bluetooth метки включён только в окне доступа: 2 минуты после включения питания, 90 секунд после каждого касания телефоном по NFC и 30 секунд после разрыва соединения; потом метка молчит и не видна. Чтобы подключиться, приложите телефон к метке и нажмите «Подключиться».</p>
+    Слабая мощность (−10 дБм и ниже) экономит батарею, но связь обрывается при удалении; изменение вступает в силу сразу, поэтому если соединение пропало — подойдите ближе. Bluetooth метки включён только в окне доступа: 3 минуты после включения питания, 90 секунд после каждого касания телефоном по NFC и 30 секунд после разрыва соединения; потом метка молчит и не видна. Чтобы подключиться, приложите телефон к метке и нажмите «Подключиться».</p>
   </div>
 </section>
 
@@ -217,14 +217,7 @@
       <div class="bar"><div id="pnBar"></div></div>
       <div class="kv" id="pnKv"></div>
       <h3>Управление</h3>
-      <div class="row"><button id="bShowNext" disabled>Следующий слайд</button><button id="bSplash" disabled>Заставка</button><button id="bHwScreen" disabled title="Метка нарисует на экране свои данные: процессор, панель, температуру, батарею, flash, кварцы, радио, NFC, прошивку">Экран «Tag hardware»</button></div>
-      <div id="demoBox" style="margin:18px 0 14px;padding:12px 14px;border:2px solid var(--acc);border-radius:10px;background:var(--box)">
-      <h3 style="margin:0 0 8px;color:var(--acc);font-size:14px">Демо-режим</h3>
-      <div class="n" style="margin-top:0"><b>Демо-тур</b> (для съёмки): из чего он состоит, выбирается галочками: заставка, картинки, слайд, экран TAG HARDWARE с данными метки; в конце метка возвращает прежний слайд. Картинки рисует сама метка. Через 10 секунд после запуска страница отключается и тур начинается, чтобы в кадре осталась одна метка; касание метки останавливает тур после текущего экрана. Обычная смена слайдов на время тура ждёт.</div>
-      <div class="row"><label><input type="checkbox" id="demoSplash" checked> заставка</label><label><input type="checkbox" id="demoHw" checked> экран с данными железа</label></div>
-      <div class="row" id="demoPics"></div>
-      <div class="row"><label>Слайд в туре <select id="demoSlot"><option value="0">без слайда</option><option value="1">слот 1</option><option value="2">слот 2</option><option value="3">слот 3</option><option value="4">слот 4</option><option value="5">слот 5</option><option value="6">слот 6</option><option value="7">слот 7</option><option value="8">слот 8</option><option value="9">слот 9</option><option value="10">слот 10</option></select></label><button id="bDemo2" disabled>Запустить тур</button><button id="bDemoStop" disabled>Остановить тур</button></div>
-      </div>
+      <div class="row"><button id="bShowNext" disabled>Следующий слайд</button><button id="bSplash" disabled>Заставка</button></div>
       <div class="row"><span class="n" style="margin:0">Заливка (чистит остаточные изображения):</span>
         <button class="fill" data-c="0" disabled>Чёрный</button><button class="fill" data-c="1" disabled>Белый</button><button class="fill" data-c="2" disabled>Жёлтый</button><button class="fill" data-c="3" disabled>Красный</button></div>
       <div class="row"><span class="n" style="margin:0">Очистка (серия заливок):</span>
@@ -258,74 +251,18 @@
 <!-- ============================ ИНСТРУМЕНТЫ ============================ -->
 <section class="tab" id="t-tools">
   <div class="card">
-    <h2>Связь</h2>
-    <button id="bPing" disabled>Ping</button><button id="bStat" disabled>Счётчики метки</button><button id="bReset" disabled>Сброс счётчиков</button>
-  </div>
-  <div class="card">
-    <h2>Проверка загрузки в ОЗУ метки</h2>
-    <p class="n">Данные только считаются и сверяются по контрольной сумме, во flash ничего не пишется.</p>
-    <label>Размер <select id="tSize"><option value="2048">2 КБ</option><option value="10240">10 КБ</option><option value="46080" selected>46 080 Б (кадр)</option><option value="92160">90 КБ</option></select></label>
-    <button id="bRam" disabled>Отправить в ОЗУ</button>
-    <div id="ramRes" class="n"></div>
-  </div>
-  <div class="card">
-    <h2>Диагностика панели</h2>
-    <p class="n">Если экран не обновляется (ошибка «ID чипа панели не 0x0D04»). Метка на 3 секунды отключает питание панели, включает, сбрасывает и замеряет уровни BUSY и линии данных, читает ID несколько раз (в том числе на медленной частоте). Около 5 с, связь не прерывается.</p>
-    <button id="bPdiag" disabled>Запустить диагностику панели</button><button id="bPdiagGet" disabled>Показать последний отчёт</button>
-    <pre id="pdiagOut" class="n" style="white-space:pre-wrap;margin:8px 0 0"></pre>
-  </div>
-  <div class="card">
-    <h2>Тест кварцев (LFXO / HFXO)</h2>
-    <p class="n">Выясняет, есть ли на плате кварц 32,768 кГц (LFXO) и сколько у него частота. Метка включает его на 1–2 с, затем сверяет LFXO, внутренний LFRCO и ULFRCO с кварцем 38,4 МГц (HFXO), на котором работает радио, и всё выключает обратно. Заодно показывает ёмкости настройки HFXO. Связь не прерывается.</p>
-    <button id="bClk" disabled>Запустить тест</button><button id="bClkGet" disabled>Показать последний отчёт</button>
-    <pre id="clkOut" class="n" style="white-space:pre-wrap;margin:8px 0 0"></pre>
-  </div>
-  <div class="card">
-    <h2>Монитор выводов (поиск NFC)</h2>
-    <p class="n">Читает свободные выводы процессора (не заняты flash, панелью и отладкой) и показывает, какие из них меняют уровень. Включите режим, поднесите телефон или NFC-карту к метке и уберите: вывод, который менялся вместе с этим, и есть линия NFC-микросхемы (обычно «детектор поля» FD). Нажатие на вывод в сетке исключает его из наблюдения (он остаётся как был), так можно подтягивать вверх только один вывод. Проверьте все три режима: линия с открытым стоком видна только с подтяжкой вверх, а плавающий вход ловит ещё и наводки. Монитор сам выключается через 5 минут и при обрыве связи и возвращает выводы как были.</p>
-    <div class="row"><button id="bPm1" disabled>Плавающие входы</button><button id="bPm2" disabled>Подтяжка вверх</button><button id="bPm3" disabled>Подтяжка вниз</button><button id="bPmStop" disabled>Остановить</button><button id="bPmClr" disabled>Сбросить историю</button></div>
-    <label style="display:block;margin:6px 0"><input type="checkbox" id="pmSwd"> следить и за выводами отладки PA1–PA3 (SWD); после проверки лучше выключить</label>
-    <div id="pmStat" class="n"></div>
-    <div id="pmGrid" class="pmgrid"></div>
-    <pre id="pmNote" class="n" style="white-space:pre-wrap;margin:6px 0 0"></pre>
-  </div>
-  <div class="card">
-    <h2>Сканер I²C (поиск NFC-микросхемы)</h2>
-    <p class="n">Ищет на выбранных свободных выводах устройство I²C (так подключаются многие NFC-микросхемы). Метка перебирает все пары выводов в роли SDA и SCL и опрашивает адреса 0x08–0x77. Ничего не подаётся в «1» жёстко: отпущенная линия просто подтягивается вверх, «0» ставится только чтобы сигналить. Если линия после отпускания не поднялась (чип без питания держит её внизу), пара пропускается как «залипшая». Монитор выводов при запуске сканера останавливается. Сначала запустите с «плавающие», затем «подтяжка вверх» и «подтяжка вниз» для третьего вывода: так мы проверим, не питается ли чип через него.</p>
-    <div id="scPins" class="sub" style="margin:6px 0"></div>
-    <label>Остальные выбранные выводы (не SDA и не SCL) <select id="scOpt"><option value="0">плавающие</option><option value="1">подтяжка вверх</option><option value="2">подтяжка вниз</option></select></label>
-    <p class="n" style="margin:10px 0 4px"><b>Подача питания на чип.</b> Если чип питается через вывод процессора (VCC), он молчит, пока на этот вывод не подана «1». Кнопка ниже по очереди подаёт «1» на каждый отмеченный вывод питания и после каждого ищет чип на выбранных выше выводах (для этого выберите там 2–4 вывода, обычно PC5, PD2, PD3). Подача «1» безопасна только на тех выводах, которые вы проверяли монитором: они читались «1» с подтяжкой вверх и «0» с подтяжкой вниз. На выбранные выше выводы сканирования питание не подаётся.</p>
-    <div id="scPwr" class="sub" style="margin:6px 0"></div>
-    <div class="row"><button id="bScan" disabled>Сканировать</button><button id="bScanPwr" disabled>Сканировать с подачей «1»</button><button id="bScanStop" disabled>Прервать</button><button id="bScanGet" disabled>Показать отчёт</button></div>
-    <pre id="scOut" class="n" style="white-space:pre-wrap;margin:8px 0 0"></pre>
-  </div>
-  <div class="card">
     <h2>NFC-чип: диагностика и восстановление (для опытных)</h2>
     <p class="n">Чип питается от вывода PC5, линии I²C: SDA на PD2, SCL на PD3, адрес 0x55. Кнопки ничего в чип не записывают: метка включает питание, читает блоки памяти и служебные регистры и выключает питание. «Следить за полем» опрашивает чип 5 раз в секунду (две минуты): поднесите телефон с включённым NFC, и строка «Поле телефона» должна смениться на «ЕСТЬ». Серийные данные чипа и конец ссылки по умолчанию скрыты.</p>
     <label style="display:block;margin:6px 0"><input type="checkbox" id="nfcShow"> показывать серийные данные (не публиковать)</label>
-    <label style="display:block;margin:6px 0"><input type="checkbox" id="nfcFd"> при слежении искать вывод FD (на девяти свободных выводах включится подтяжка вверх; в поле телефон надо подносить и убирать)</label>
-    <div class="row"><button id="bNfcSnap" disabled>Прочитать чип</button><button id="bNfcLive" disabled>Следить за полем (2 мин)</button><button id="bNfcStop" disabled>Выключить</button><button id="bNfcGet" disabled>Показать отчёт</button></div>
+    <div class="row"><button id="bNfcSnap" disabled>Прочитать чип</button><button id="bNfcStop" disabled>Выключить</button><button id="bNfcGet" disabled>Показать отчёт</button></div>
     <pre id="nfcOut" class="n" style="white-space:pre-wrap;margin:8px 0 0"></pre>
     <h3 style="margin:14px 0 4px;font-size:1rem">Копия чипа и возврат исходной записи</h3>
     <p class="n">Для обычной записи копия не нужна. Она нужна только для «Вернуть исходную запись» и «Снять блокировку». Файл копии содержит серийные данные чипа, не публикуйте его.</p>
     <div class="row"><button id="bNfcBk" disabled>Сохранить копию чипа</button><button id="bNfcDl" disabled>Скачать копию (файл)</button></div>
     <div class="row"><button id="bNfcRestore" disabled>Вернуть исходную запись из копии</button></div>
-    <h3 style="margin:14px 0 4px;font-size:1rem">Адрес чипа на шине I²C</h3>
-    <p class="n">Запись в нулевой байт блока 0 меняет I²C-адрес чипа (по описанию NXP, чтение этого байта всегда даёт 04). Если после неудачной операции чип «пропал» (чтение пишет, что чип не ответил), нажмите «Найти»: метка проверит все адреса 0x00–0x7F. Если чип нашёлся не на 0x55, «Вернуть адрес 0x55» подбирает значение нулевого байта, пока чип не вернётся (до 260 записей блока 0, обычно намного меньше). Найденное значение нужно для «Снять блокировку».</p>
-    <div class="row"><button id="bNfcFind" disabled>Найти чип по всем адресам</button></div>
-    <label style="display:block;margin:6px 0"><input type="checkbox" id="nfcRsOk"> понимаю: метка будет записывать нулевой блок чипа (остальные байты блока записываются как прочитаны)</label>
-    <div class="row"><button id="bNfcRescue" disabled>Вернуть адрес 0x55</button></div>
-    <label style="display:block;margin:10px 0 4px"><input type="checkbox" id="nfcUnOk"> понимаю: будут записаны служебные блоки 00 и 38 чипа (байты блокировки сбрасываются в 0); доступно после «Вернуть адрес 0x55»</label>
+    <label style="display:block;margin:10px 0 4px"><input type="checkbox" id="nfcUnOk"> понимаю: будут записаны служебные блоки 00 и 38 чипа (байты блокировки сбрасываются в 0)</label>
     <div class="row"><button id="bNfcUnlock" disabled>Снять блокировку записи (нужно, только если ссылка не записалась)</button></div>
     <p class="n">Результат этих операций показывается в карточке «Запись в NFC-метку» на вкладке «Метка».</p>
-  </div>
-  <div class="card">
-    <h2>Внешняя flash</h2>
-    <p class="n">Тесты стирания и записи работают только в пустой тестовой области 0x78000–0x7EFFF (сектора 0–6); слоты и настройки (сектор 0x7F000) они не трогают.</p>
-    <button id="bFInfo" disabled>Идентификатор</button>
-    <label>сектор <select id="sec"></select></label>
-    <button id="bFErase" disabled>Стереть</button><button id="bFProg" disabled>Записать страницу</button><button id="bFScan" disabled>Прочитать (сколько не FF)</button>
-    <div class="row"><label>Проверить слот <select id="vSlot"></select></label><button id="bVer" disabled>Проверить чтением</button></div>
   </div>
 </section>
 
@@ -980,7 +917,7 @@ const EN_HTML = new Map([
   ["Выравнивание","Alignment"], ["По центру","Centre"], ["Слева","Left"], ["Справа","Right"],
   ["Цвет текста","Text colour"], ["Цвет фона","Background colour"], ["Поместить в предпросмотр","Put into the preview"],
   ["Дальше обычная загрузка в метку. Текст рисуется чётко, без растра, в четырёх цветах панели.","Then the normal upload to the tag. The text is drawn sharp, without dithering, in the four panel colours."],
-  ["Приложите телефон к метке (NFC) и сразу нажмите «Подключиться»: Bluetooth метки открыт 2 минуты после включения, 90 секунд после касания телефоном и 30 секунд после разрыва соединения. Кнопки управления станут доступны после подключения.","Tap the phone on the tag (NFC) and press \"Connect\" right away: the tag's Bluetooth is open for 2 minutes after power-up, 90 seconds after a phone tap and 30 seconds after a connection ends. The control buttons become available once connected."],
+  ["Приложите телефон к метке (NFC) и сразу нажмите «Подключиться»: Bluetooth метки открыт 3 минуты после включения, 90 секунд после касания телефоном и 30 секунд после разрыва соединения. Кнопки управления станут доступны после подключения.","Tap the phone on the tag (NFC) and press \"Connect\" right away: the tag's Bluetooth is open for 3 minutes after power-up, 90 seconds after a phone tap and 30 seconds after a connection ends. The control buttons become available once connected."],
   ["Отключиться","Disconnect"],
   ["Установить приложение","Install app"],
   ["работает офлайн","works offline"],
@@ -1049,7 +986,7 @@ const EN_HTML = new Map([
   ["Режимы","Modes"], ["глубокий сон EM2 (экономия батареи)","deep sleep EM2 (saves battery)"], ["совместимость с OpenDisplay","OpenDisplay compatibility"],
   ["Применить и сохранить в метке","Apply and save in the tag"],
   ["Прочитать из метки","Read from the tag"],
-  ["Интервал отсчитывается от конца предыдущего обновления экрана, а само обновление длится около 30 с, поэтому разумный минимум — 1–2 минуты. Настройки хранятся во flash метки (журнал на 16 записей: стирание примерно раз в 16 сохранений) и переживают перезагрузку. Слабая мощность (−10 дБм и ниже) экономит батарею, но связь обрывается при удалении; изменение вступает в силу сразу, поэтому если соединение пропало — подойдите ближе. Bluetooth метки включён только в окне доступа: 2 минуты после включения питания, 90 секунд после каждого касания телефоном по NFC и 30 секунд после разрыва соединения; потом метка молчит и не видна. Чтобы подключиться, приложите телефон к метке и нажмите «Подключиться».","The interval is counted from the end of the previous screen update, and the update itself takes about 30 s, so a sensible minimum is 1–2 minutes. The settings are kept in the tag's flash (a log of 16 entries: an erase about once per 16 saves) and survive a reboot. Low power (−10 dBm and below) saves the battery, but the link drops with distance; the change takes effect at once, so if the connection is lost, move closer. The tag's Bluetooth is on only inside the access window: 2 minutes after power-up, 90 seconds after every phone tap on the NFC chip and 30 seconds after a connection ends; after that the tag is silent and invisible. To connect, tap the tag with the phone and press Connect."],
+  ["Интервал отсчитывается от конца предыдущего обновления экрана, а само обновление длится около 30 с, поэтому разумный минимум — 1–2 минуты. Настройки хранятся во flash метки (журнал на 16 записей: стирание примерно раз в 16 сохранений) и переживают перезагрузку. Слабая мощность (−10 дБм и ниже) экономит батарею, но связь обрывается при удалении; изменение вступает в силу сразу, поэтому если соединение пропало — подойдите ближе. Bluetooth метки включён только в окне доступа: 3 минуты после включения питания, 90 секунд после каждого касания телефоном по NFC и 30 секунд после разрыва соединения; потом метка молчит и не видна. Чтобы подключиться, приложите телефон к метке и нажмите «Подключиться».","The interval is counted from the end of the previous screen update, and the update itself takes about 30 s, so a sensible minimum is 1–2 minutes. The settings are kept in the tag's flash (a log of 16 entries: an erase about once per 16 saves) and survive a reboot. Low power (−10 dBm and below) saves the battery, but the link drops with distance; the change takes effect at once, so if the connection is lost, move closer. The tag's Bluetooth is on only inside the access window: 3 minutes after power-up, 90 seconds after every phone tap on the NFC chip and 30 seconds after a connection ends; after that the tag is silent and invisible. To connect, tap the tag with the phone and press Connect."],
   ["Экран","Screen"],
   ["Полная перерисовка","Full redraw"],
   ["смен","changes"],
@@ -1761,7 +1698,7 @@ const LIB = {
    =================================================================================================================== */
 const SVC = '53455300-0300-4f45-5000-534c49444500', RXC = '53455301-0300-4f45-5000-534c49444500', TXC = '53455302-0300-4f45-5000-534c49444500';
 let dev = null, rx = null, tx = null, queue = [], waiter = null, stopFlag = false, busy = false;
-const tag = { slots: new Array(8).fill(null), cfg: null, st: null, hw: {}, statusAt: 0 };
+const tag = { slots: new Array(11).fill(null), cfg: null, st: null, hw: {}, statusAt: 0 };
 const connected = () => !!(dev && dev.gatt && dev.gatt.connected);
 
 function onNotify(e) {
@@ -1805,13 +1742,10 @@ function handle(a) {
       renderSlots(); renderHwLine(); break; }
     case 0xB3: if (a[2] === 4) { nfcPending = false; NFC.bkBusy = false; NFC.op = null; nfcButtons(); toast(TT(RES_TXT[4]), true); log(TT(RES_TXT[4])); break; }       // опасная команда заблокирована
       if (a[1] === 0x3F && a[2] !== 0 && nfcPending) { nfcPending = false; const wasOp = !!NFC.op; NFC.bkBusy = false; NFC.op = null; nfcButtons(); const t = TT('метка не приняла команду (код ') + a[2] + TT('): нужна прошивка 1.7 или новее, либо неверные параметры.'); $(wasOp || NFC.bk.length ? 'nfcOut2' : 'nfcOut').textContent = t; break; }
-      if (a[1] === 0x3F && a[2] !== 0) { $('scOut').textContent = TT('метка не приняла команду сканера: нужно от 2 до 6 свободных выводов (при подаче питания 2–4 вывода сканирования и хотя бы один отдельный вывод питания) и прошивка 1.5 или новее.'); toast(TT('Сканер I²C: метка отклонила команду')); break; }
-      if (a[1] === 0x3E && a[2] !== 0) { tag.pmAck = true; $('pmStat').textContent = TT('метка отклонила команду монитора (код ') + a[2] + TT('). Для выбора выводов нужна прошивка 1.2.'); toast(TT('Монитор выводов: метка отклонила команду')); break; }
-      toast(({ 0x32: TT('Показ слота: '), 0x33: TT('Следующий слайд: '), 0x38: TT('Заливка: '), 0x39: TT('Заставка: '), 0x3A: TT('Диагностика панели: '), 0x3C: TT('Тест кварцев: '), 0x3E: TT('Монитор выводов: '), 0x3F: demoSent ? TT('Демо: ') : TT('Сканер I²C / NFC-чип: ') }[a[1]] || TT('Команда: ')) + (TT(RES_TXT[a[2]]) || a[2])); if (a[1] === 0x3F) demoSent = false; setTimeout(() => { if (!busy) cmd([0x30]); }, 400); break;
+      toast(({ 0x32: TT('Показ слота: '), 0x33: TT('Следующий слайд: '), 0x38: TT('Заливка: '), 0x39: TT('Заставка: '), 0x3A: TT('Диагностика панели: '), 0x3C: TT('Тест кварцев: '), 0x3E: TT('Монитор выводов: '), 0x3F: TT('NFC-чип: ') }[a[1]] || TT('Команда: ')) + (TT(RES_TXT[a[2]]) || a[2])); setTimeout(() => { if (!busy) cmd([0x30]); }, 400); break;
     case 0xB4:
       tag.cfg = { en: !!a[2], mode: a[3], interval: u16(a, 4), mask: a[6] | (a.length > 13 ? a[13] << 8 : 0), clean: a.length > 14 ? a[14] : undefined, cleanMode: a.length > 15 ? a[15] : undefined, temp: (a[7] << 24) >> 24, tx: (a[8] << 24) >> 24, txAct: ((a[9] | a[10] << 8) << 16) >> 16, nfc: a.length > 11 ? !!a[11] : undefined, taps: a.length > 12 ? a[12] : 0, flags: a.length > 16 ? a[16] : undefined };
       fillCfg(); renderSlots(); renderSlideInfo(); break;
-    case 0xC1: renderDtemp(a); break;
     case 0xC0: tag.batt = { level: a[1], mv: a[2] | a[3] << 8, low: a[4], crit: a[5], age: a[6] | a[7] << 8, chipT: a.length >= 11 ? ((a[8] | a[9] << 8) << 16 >> 16) : undefined, tUsed: a.length >= 11 ? (a[10] << 24 >> 24) : undefined }; renderBatt(); break;
     case 0xB5: toast(TT('Метка перезагружается; подключитесь заново через несколько секунд')); break;
     case 0xB6: tag.hw[a[1]] = a; renderHw(); break;
@@ -1820,26 +1754,13 @@ function handle(a) {
       if (a[1] === 3) toast(TT('Ошибка обновления экрана: ') + (TT(PN_ERR[a[2]]) || a[2]));
       else toast(TT('Экран обновлён'));
       if (!busy) cmd([0x30]); break;
-    case 0xB8: renderPdiag(a); break;
-    case 0xB9: renderClock(a); break;
-    case 0xBA: renderPins(a); break;
-    case 0xBB: renderScan(a); break;
     case 0xBC: nfcPart(a); break;
     case 0xBD: nfcStatus(a); break;
-    case 0xBE: nfcFdPart(a); break;
     case 0xBF: nfcBkPart(a); break;
-    case 0x81: log(TT('ping-ответ: ') + hex(a.slice(1))); break;
-    case 0x82: log(TT('счётчики метки: принято ') + u32(a, 1) + TT(' байт, записей ') + u16(a, 5)); break;
-    case 0x83: log(TT('счётчики сброшены')); break;
-    case 0xA0: log('flash: JEDEC ' + hex(a.slice(1, 4)) + TT(' (ожидается ef 40 13), SR1=') + a[4].toString(16) + ' SR2=' + a[5].toString(16) + ' SR3=' + a[6].toString(16)); break;
-    case 0xA1: case 0xA2: {
-      const names = [TT('успешно'), TT('BUSY не снялся за 3 с'), TT('сектор не пуст после стирания'), TT('бит записи (WEL) не установился'), TT('данные не совпали при чтении'), TT('неверные параметры или flash занята')];
-      if (!busy) log((a[0] === 0xA1 ? TT('стирание: ') : TT('запись страницы: ')) + (names[a[1]] || a[1]) + '; BUSY ' + (u32(a, 2) / 1000).toFixed(1) + TT(' мс; не FF/расхождений: ') + u16(a, 9)); break; }
     case 0xA5: {
       const m = a[1] === 0 ? TT('все слайды стёрты') : a[1] === 1 ? TT('стереть нельзя: идёт загрузка, обновление экрана или другая операция с flash') : TT('ошибка стирания, стёрто слотов: ') + a[2];
       toast(m, a[1] !== 0); log(m); for (let i = 1; i <= 10; i++) if (a[1] === 0 || i <= a[2]) { tag.slots[i] = { valid: false, show: false, inList: false, cur: false, total: 0, crc: 0 }; if (tag.verify && tag.verify.slot === i) tag.verify = null; }
       renderSlots(); setTimeout(() => { if (!busy) cmd([0x31]); }, 400); break; }
-    case 0xA3: if (!busy) log(TT('чтение: результат ') + a[1] + TT(', байт не равных FF: ') + (a.length >= 6 ? u32(a, 2) : '-')); break;
     case 0xA4: {
       const st = [TT('flash совпадает с записью (CRC верный)'), TT('в слоте нет действительной записи'), TT('CRC flash НЕ совпал с записью')][a[2]] || (TT('занято/ошибка ') + a[2]);
       log(TT('слот ') + a[1] + ': ' + st + '; ' + u32(a, 3) + TT(' байт, CRC при чтении ') + h8(u32(a, 7)));
@@ -1866,11 +1787,12 @@ async function connect(all) {
     else toast(TT('Не удалось подключиться: ') + (e.message || e) + TT('. Приложите телефон к метке (NFC) и повторите: Bluetooth метки открыт ограниченное время'));
   }
 }
-function onDisc() { log(TT('соединение закрыто')); setConn(false); if (tag.pm) { tag.pm.mode = 0; renderPins(null); } }
+function onDisc() { log(TT('соединение закрыто')); setConn(false); }
 function setConn(on) {
   $('connPill').classList.toggle('on', on); $('connTxt').textContent = on ? TT('подключено: ') + (dev ? dev.name : '') : TT('не подключено');
   $('bConn').disabled = $('bConnAll').disabled = on; $('bDisc').disabled = !on;
-  for (const id of ['bSlots', 'bNext', 'bEraseAll', 'bHwScreen', 'bCfg', 'bCfgGet', 'bShowNext', 'bSplash', 'bDemo2', 'bDemoStop', 'bReboot', 'bHw', 'bPing', 'bStat', 'bReset', 'bRam', 'bPdiag', 'bPdiagGet', 'bClk', 'bClkGet', 'bPm1', 'bPm2', 'bPm3', 'bPmStop', 'bPmClr', 'bScan', 'bScanPwr', 'bScanStop', 'bScanGet', 'bNfcSnap', 'bNfcLive', 'bNfcStop', 'bNfcGet', 'bNfcBk', 'bNfcWr', 'bNfcRestore', 'bNfcUnlock', 'bNfcFind', 'bNfcRescue', 'bFInfo', 'bFErase', 'bFProg', 'bFScan', 'bVer']) $(id).disabled = !on;
+  for (const id of ['bSlots', 'bNext', 'bEraseAll', 'bCfg', 'bCfgGet', 'bShowNext', 'bSplash', 'bReboot', 'bHw',
+                   'bNfcSnap', 'bNfcStop', 'bNfcGet', 'bNfcBk', 'bNfcWr', 'bNfcRestore', 'bNfcUnlock']) $(id).disabled = !on;
   nfcButtons();
   document.querySelectorAll('.fill').forEach(b => b.disabled = !on);
   $('hint').hidden = on; $('bDisc').hidden = !on;
@@ -1918,14 +1840,11 @@ function renderHw() {
 
 /* ---------- слоты ---------- */
 function fillSelects() {
-  const up = $('upSlot'), v = $('vSlot'); up.textContent = ''; v.textContent = '';
-  for (let s = 1; s <= 10; s++) { up.add(new Option(TT('слот ') + s, s)); v.add(new Option(s, s)); }
+  const up = $('upSlot'); up.textContent = '';
+  for (let s = 1; s <= 10; s++) up.add(new Option(TT('слот ') + s, s));
   up.value = String(lsGet('gs.slot', 1));
   up.onchange = () => lsSet('gs.slot', +up.value);
-  for (let i = 0; i < 7; i++) $('sec').add(new Option(i + '  (0x' + (0x78000 + i * 4096).toString(16).padStart(5, '0') + ')', i));
-  $('sec').value = 6;
 }
-const slotCv = {};
 function renderSlots() {
   const g = $('slotGrid'); g.textContent = '';
   for (let s = 1; s <= 10; s++) {
@@ -1972,25 +1891,6 @@ $('bEraseAll').onclick = () => { if (confirm(TT('Стереть все 10 сла
 $('bNext').onclick = () => cmd([0x33], TT('следующий'));
 $('bShowNext').onclick = () => cmd([0x33], TT('следующий'));
 $('bSplash').onclick = () => cmd([0x39], TT('заставка'));
-$('bHwScreen').onclick = async () => {                       // first the crystal test (1-3 s), so the screen shows the measured crystal error
-  $('bHwScreen').disabled = true;
-  toast(TT('Измеряю кварцы, затем метка нарисует экран с данными железа'));
-  await cmd([0x3C]); await sleep(3500);
-  if (connected()) { demoSent = true; await cmd([0x3F, 0x40, 0xFE], TT('экран с данными железа')); }
-  $('bHwScreen').disabled = !connected();
-};
-let demoSent = false;      // the next 0x3F result is the answer to the demo command
-const DEMO_PICS = [[0, 'Калибровочная таблица'], [1, 'Шахматки'], [2, 'Множество Жюлиа'], [3, 'Треугольник Серпинского'], [4, 'Градиенты тонов'], [5, 'Дуги Трюше'], [6, 'ТВ-таблица'], [7, 'Ковёр Серпинского'], [8, 'Фрактал Ньютона'], [9, 'Фрактал Нова'], [10, 'Кривая Гильберта'], [11, 'Папоротник Барнсли']];
-for (const [id, name] of DEMO_PICS) { const l = document.createElement('label'); l.style.marginRight = '12px'; const c = document.createElement('input'); c.type = 'checkbox'; c.dataset.demo = id; c.checked = true; l.append(c, ' ' + TT(name)); $('demoPics').append(l); }
-$('bDemo2').onclick = () => {
-  let m = 0; document.querySelectorAll('#demoPics input').forEach(c => { if (c.checked) m |= 1 << +c.dataset.demo; });
-  if ($('demoSplash').checked) m |= 0x1000; if ($('demoHw').checked) m |= 0x2000;
-  if (!m && !+$('demoSlot').value) { toast(TT('Ничего не выбрано'), true); return; }
-  demoSent = true; cmd([0x3F, 0x40, 0xFF, m & 255, m >> 8 & 255, +$('demoSlot').value], TT('демо'));
-  toast(TT('Демо начнётся через 10 секунд, страница отключится'));
-  setTimeout(() => { if (connected()) dev.gatt.disconnect(); }, 10000);
-};
-$('bDemoStop').onclick = () => { demoSent = true; cmd([0x3F, 0x40, 0], TT('демо')); };
 document.querySelectorAll('.fill').forEach(b => b.onclick = () => cmd([0x38, +b.dataset.c], TT('заливка')));
 $('bReboot').onclick = () => { if (confirm(TT('Перезагрузить метку? Соединение прервётся, на экране снова появится заставка (около 30 с).'))) cmd([0x36, 0xA5], TT('перезагрузка')); };
 $('bHw').onclick = async () => { tag.hw = {}; renderHw(); await cmd([0x37], 'hw'); };
@@ -2012,7 +1912,7 @@ function fillCfg() {
   $('cTxAct').textContent = TT('фактически ') + (c.txAct / 10).toFixed(1) + TT(' дБм');
   $('cClean').disabled = c.clean === undefined; $('cClean').value = c.clean === undefined ? '' : c.clean;
   $('cCleanMode').disabled = c.cleanMode === undefined; $('cCleanMode').value = c.cleanMode === undefined ? 0 : c.cleanMode;
-  $('cDeep').disabled = $('cOd').disabled = $('cTAuto').disabled = $('cRot').disabled = c.flags === undefined; $('cRot').checked = !!(c.flags & 8); $('cDeep').checked = !!(c.flags & 1); $('cOd').checked = !!(c.flags & 2); $('cTAuto').checked = !!(c.flags & 4);
+  $('cDeep').disabled = $('cTAuto').disabled = $('cRot').disabled = c.flags === undefined; $('cRot').checked = !!(c.flags & 8); $('cDeep').checked = !!(c.flags & 1); $('cTAuto').checked = !!(c.flags & 4);
   $('cFlagInfo').textContent = c.flags === undefined ? TT('нужна прошивка 2.0') : TT('Все режимы по умолчанию выключены. Глубокий сон действует, когда окно Bluetooth закрыто; после касания телефона метка просыпается. После включения OpenDisplay метка видна приложениям OpenDisplay как экран с кадром 720 × 256. Датчик температуры: перед каждым обновлением экрана метка читает температуру у самой панели (если ответ неправдоподобен, берёт температуру кристалла) вместо числа из поля «Температура панели». Поворот на 180° переворачивает всё, что рисует панель (заставку, демо, экран железа, слайды, заливки); действует со следующего обновления экрана. Настройка «Шлейф (FPC)» на странице остаётся прежней.');
   $('cNfc').disabled = c.nfc === undefined; $('cNfc').checked = !!c.nfc;
   $('cNfcInfo').textContent = c.nfc === undefined ? TT('нужна прошивка 1.7 или новее') : TT('касаний с запуска метки: ') + c.taps + TT('. Касание телефоном всегда включает Bluetooth метки на 90 секунд; с галочкой оно ещё и листает слайд.');
@@ -2072,225 +1972,18 @@ function sendCfgObj(c) {
 function sendCfg() {                                      // значения из формы (кнопка «Применить»)
   const c = tag.cfg || { mask: 0x7FE };
   const inter = $('cInt').value === 'c' ? clamp(+$('cIntCustom').value || 60, 1, 1440) : +$('cInt').value;
-  return sendCfgObj({ en: $('cEn').checked, mode: +$('cMode').value, interval: inter, mask: c.mask, temp: clamp(+$('cTemp').value || 0, -20, 60), tx: +$('cTx').value, nfc: c.nfc === undefined ? undefined : $('cNfc').checked, clean: c.clean === undefined ? undefined : clamp(+$('cClean').value || 0, 0, 250), cleanMode: c.cleanMode === undefined ? 0 : +$('cCleanMode').value, battLow: tag.batt ? clamp(Math.round((+$('cBattLow').value * 1000 - 2000) / 10), 10, 200) : undefined, battCrit: tag.batt ? clamp(Math.round((+$('cBattCrit').value * 1000 - 2000) / 10), 5, 200) : undefined, flags: c.flags === undefined ? undefined : ($('cDeep').checked ? 1 : 0) | ($('cOd').checked ? 2 : 0) | ($('cTAuto').checked ? 4 : 0) | ($('cRot').checked ? 8 : 0) });
+  return sendCfgObj({ en: $('cEn').checked, mode: +$('cMode').value, interval: inter, mask: c.mask, temp: clamp(+$('cTemp').value || 0, -20, 60), tx: +$('cTx').value, nfc: c.nfc === undefined ? undefined : $('cNfc').checked, clean: c.clean === undefined ? undefined : clamp(+$('cClean').value || 0, 0, 250), cleanMode: c.cleanMode === undefined ? 0 : +$('cCleanMode').value, battLow: tag.batt ? clamp(Math.round((+$('cBattLow').value * 1000 - 2000) / 10), 10, 200) : undefined, battCrit: tag.batt ? clamp(Math.round((+$('cBattCrit').value * 1000 - 2000) / 10), 5, 200) : undefined, flags: c.flags === undefined ? undefined : ($('cDeep').checked ? 1 : 0) | ($('cTAuto').checked ? 4 : 0) | ($('cRot').checked ? 8 : 0) });
 }
 $('bCfg').onclick = async () => { await sendCfg(); toast(TT('Настройки отправлены в метку')); };
 $('bCfgGet').onclick = () => cmd([0x35]);
 
 /* ---------- инструменты ---------- */
-$('bPing').onclick = () => cmd([1, 0x11, 0x22, 0x33]);
-$('bStat').onclick = () => cmd([2]);
-$('bReset').onclick = () => cmd([3]);
-$('bPdiag').onclick = () => { $('pdiagOut').textContent = TT('идёт диагностика, подождите около 5 секунд …'); cmd([0x3A], TT('диагностика')); };
-$('bPdiagGet').onclick = () => cmd([0x3B], TT('отчёт'));
-function renderPdiag(a) {
-  const st = a[1], out = $('pdiagOut');
-  if (st === 0) { out.textContent = TT('Диагностика ещё не запускалась.'); return; }
-  if (st === 1) { out.textContent = TT('идёт диагностика, подождите около 5 секунд …'); return; }
-  const h4 = v => '0x' + v.toString(16).toUpperCase().padStart(4, '0');
-  const d = { busyOff: a[2], sdaPdOff: a[3], sdaPuOff: a[4], busyOn: a[5], sdaPd: a[6], sdaPu: a[7], bLow: a[8], b10: a[9], b100: a[10], b500: a[11], bMs: u16(a, 12), id1: u16(a, 14), id2: u16(a, 16), idS: u16(a, 18) };
-  const ids = [d.id1, d.id2, d.idS], L = [];
-  if (ids.every(v => v === 0x0D04)) L.push(TT('✔ Панель отвечает: ID прочитан правильно на всех трёх попытках, в том числе на медленной частоте. Теперь пробуйте обычное обновление.'));
-  else if (ids.some(v => v === 0x0D04)) L.push(TT('⚠ ID прочитан правильно не на всех попытках (') + ids.map(h4).join(', ') + TT('): ответ нестабильный. Подозрение на плохой контакт шлейфа или нехватку питания.'));
-  else if (ids.every(v => v === 0)) L.push(TT('✖ ID читается как 0x0000 на всех попытках, включая медленную частоту: панель не ведёт линию данных.'));
-  else if (ids.every(v => v === 0xFFFF)) L.push(TT('✖ ID читается как 0xFFFF: линия подтянута вверх, панель молчит.'));
-  else L.push(TT('✖ Неожиданный ответ ID: ') + ids.map(h4).join(', ') + TT(' (ожидается 0x0D04).'));
-  if (!ids.some(v => v === 0x0D04)) {
-    if (d.sdaPd === 0 && d.sdaPu === 1) L.push(TT('Линия данных в простое свободна: это нормально, панель держит её только пока отвечает. Сама по себе она ничего не доказывает.'));
-    else if (d.sdaPd === 0 && d.sdaPu === 0) L.push(TT('Линия данных прижата к нулю даже с подтяжкой вверх: замыкание на землю или панель/её контроллер держит линию внизу.'));
-    else if (d.sdaPd === 1) L.push(TT('Линия данных прижата к единице даже с подтяжкой вниз: замыкание на питание или панель держит линию вверху.'));
-    if (d.bMs !== 0xFFFF && !d.busyOff) L.push(TT('Но BUSY реагирует на питание и сброс (низкий при выключенной панели, высокий после сброса): логика панели жива и сброс до неё доходит. Значит, молчит именно канал данных: панель не получает команду 0x70 или её ответ не доходит до метки. Подозрение: линии SDA, SCLK, CS или DC (обрыв, плохой контакт, пайка).'));
-  }
-  if (d.bMs === 0xFFFF) L.push(TT('✖ BUSY не поднялся за 3 с после сброса: контроллер панели не просыпается.'));
-  else L.push(TT('BUSY поднялся через ') + d.bMs + TT(' мс после сброса') + (d.bMs <= 10 && d.busyOff ? TT(' (но он высокий и при выключенной панели, так что по нему о панели судить нельзя: линия подтянута на плате)') : '') + '.');
-  if (d.busyOff && d.bLow) L.push(TT('BUSY высокий всегда (и при выключенном питании панели, и при сбросе): вероятно, подтяжка на плате; контроллер панели его не меняет.'));
-  out.textContent = L.join('\n') + TT('\n\nСырые значения: питание панели выключено 3 с: BUSY ') + d.busyOff + TT(', SDA с подтяжкой вниз/вверх ') + d.sdaPdOff + '/' + d.sdaPuOff +
-    TT(' | через 20 мс после включения BUSY ') + d.busyOn + TT(' | сброс: BUSY при RST=0 ') + d.bLow + TT(', через 10/100/500 мс ') + d.b10 + '/' + d.b100 + '/' + d.b500 + ', ' + (d.bMs === 0xFFFF ? TT('не поднялся') : d.bMs + TT(' мс')) +
-    ' | ID ' + ids.map(h4).join(' ') + TT(' (третий на медленной частоте) | SDA после чтения, подтяжка вниз/вверх ') + d.sdaPd + '/' + d.sdaPu;
-  log(TT('диагностика панели: ') + out.textContent.replace(/\n+/g, ' | '));
-}
-
-function renderDtemp(a) {
-  if (!a[1]) return;
-  const raw = a[2] | a[3] << 8, out = $('pdiagOut'), hx = '0x' + raw.toString(16).toUpperCase().padStart(4, '0');
-  let t = TT('\nТемпература панели (опыт, команда 0x40, не подтверждена для этого контроллера): сырое ') + hx;
-  if (raw === 0 || raw === 0xFFFF) t += TT(' — похоже на отсутствие ответа, датчик не читается.');
-  else { const b = raw >> 8, c = b > 127 ? b - 256 : b; t += TT(' — если это формат UC81xx, старший байт = ') + c + ' °C.'; }
-  out.textContent += t;
-  log(t.trim());
-}
-
-/* ---- тест кварцев (ответ 0xB9) ---- */
-$('bClk').onclick = () => { $('clkOut').textContent = TT('идёт тест, подождите 1–3 секунды …'); cmd([0x3C], TT('тест кварцев')); };
-$('bClkGet').onclick = () => cmd([0x3D], TT('отчёт'));
-const CT_DOWN = { lfxo: 512, lfrco: 512, ulfrco: 16 };     // как CT_DOWN_* в ble_hwtest.h
-const HFXO_HZ = 38.4e6;
-function renderClock(a) {
-  const out = $('clkOut'), st = a[1], f = a[2], sel = a[3];
-  if (st === 0) { out.textContent = TT('Тест ещё не запускался.'); return; }
-  if (st === 1) { out.textContent = TT('идёт тест, подождите 1–3 секунды …'); return; }
-  const u24 = i => a[i] | a[i + 1] << 8 | a[i + 2] << 16, hx = v => '0x' + v.toString(16).toUpperCase().padStart(2, '0');
-  const sysN = { 1: TT('FSRCO (20 МГц)'), 2: 'HFRCODPLL', 3: 'HFXO', 4: 'CLKIN0' }, lfN = { 0: TT('не выбран'), 1: 'LFRCO', 2: 'LFXO', 3: 'ULFRCO' };
-  const meas = (cnt, down) => cnt ? HFXO_HZ * (down / 2) / cnt : 0;
-  const fl = meas(u24(10), CT_DOWN.lfxo), fr = meas(u24(13), CT_DOWN.lfrco), fu = meas(u24(16), CT_DOWN.ulfrco);
-  const ppm = (v, nom) => ((v / nom - 1) * 1e6);
-  const L = [];
-  L.push(TT('Кварц 38,4 МГц (HFXO): ') + ((f & 1) ? TT('работает') : TT('НЕ готов')) + TT('. Тактирование ядра: ') + (sysN[sel & 7] || (sel & 7)) + TT('. Ёмкости настройки сейчас XI/XO: ') + hx(a[4]) + '/' + hx(a[5]) + TT(', заводские в памяти кристалла: ') + hx(a[6]) + '/' + hx(a[7]) + (a[4] === a[6] && a[5] === a[7] ? TT(' (совпадают)') : TT(' (отличаются: прошивка или стек задали свои)')) + '.');
-  L.push(TT('Низкочастотный такт для сна сейчас: ') + (lfN[(sel >> 3) & 3] || '?') + TT(' (группа EM2/3), ') + (lfN[(sel >> 5) & 3] || '?') + TT(' (RTCC). Это то, что оставила начальная настройка SDK; сама эта прошивка засыпает только в EM1 (ядро), глубокий сон EM2 не использует.'));
-  L.push('');
-  if (f & 2) L.push(TT('LFXO уже был включён до теста (кем-то в прошивке), использовал как есть.'));
-  if (f & 4) L.push(TT('LFXO: кварц запустился за ') + u16(a, 8) + TT(' мс') + (f & 16 ? '' : TT(', но измерить частоту не удалось')) + '.');
-  if (f & 8) L.push(TT('LFXO: детектор отказа сработал — генерации нет.'));
-  if (f & 0x80) L.push(TT('LFXO: за 2 с не запустился.'));
-  if (f & 16) {
-    const d = ppm(fl, 32768), ad = Math.abs(d);
-    L.push('LFXO: ' + fl.toFixed(2) + TT(' Гц, отклонение от 32 768 Гц ') + (d >= 0 ? '+' : '') + d.toFixed(0) + TT(' ppm (при условии, что HFXO точен; его собственная погрешность 10–20 ppm входит сюда же).'));
-    L.push(ad <= 100 ? TT('✔ Кварц 32,768 кГц есть и в норме. Его можно использовать для сна и точных интервалов.')
-      : ad <= 1000 ? TT('⚠ Кварц есть и работает, но частота сдвинута на ') + ad.toFixed(0) + TT(' ppm: вероятно, не та ёмкость нагрузки (тест брал внутренние ') + (a[19] * 0.25).toFixed(1) + TT(' пФ). Для сна BLE допустимо до 500 ppm.')
-      : TT('✖ Измеренная частота далека от 32 768 Гц (') + ad.toFixed(0) + TT(' ppm): это не кварц 32,768 кГц или он работает неправильно.'));
-  } else if (!(f & 2)) {
-    L.push(TT('✖ Кварца 32,768 кГц, судя по всему, нет (или он не подходит под настройки теста). Для сна тогда остаются LFRCO и ULFRCO; это не мешает работе, но интервалы во сне будут менее точными.'));
-  }
-  if (f & 32) L.push(TT('LFRCO (встроенный RC): ') + fr.toFixed(0) + TT(' Гц, ') + (ppm(fr, 32768) >= 0 ? '+' : '') + (ppm(fr, 32768) / 1e4).toFixed(2) + TT(' % от 32 768 Гц.'));
-  if (f & 64) L.push(TT('ULFRCO (встроенный, сверхмалое потребление): ') + fu.toFixed(0) + TT(' Гц, ') + (ppm(fu, 1000) >= 0 ? '+' : '') + (ppm(fu, 1000) / 1e4).toFixed(1) + TT(' % от 1000 Гц.'));
-  L.push('');
-  L.push(TT('Для справки: счёт HFXO на ') + CT_DOWN.lfxo / 2 + TT(' периодов LFXO = ') + u24(10) + ', LFRCO = ' + u24(13) + TT('; на ') + CT_DOWN.ulfrco / 2 + TT(' периодов ULFRCO = ') + u24(16) + TT(' (0 = измерить не удалось).'));
-  out.textContent = L.join('\n');
-  log(TT('тест кварцев: ') + L.filter(x => x).join(' | '));
-}
-
-/* ---- монитор выводов (ответ 0xBA) ---- */
-const PM_N = []; for (const [p, n] of [['A', 9], ['B', 5], ['C', 8], ['D', 4]]) for (let i = 0; i < n; i++) PM_N.push('P' + p + i);
-const PM_OWN = { PA0: 'flash CLK', PA4: 'flash MISO', PA5: 'flash CS', PA7: 'панель BUSY', PB0: 'flash MOSI', PC0: 'панель SDA', PC1: 'панель SCLK', PC2: 'панель CS', PC3: 'панель DC', PC4: 'панель RST', PC6: 'панель вкл.' };
-const PM_SWD = { PA1: 'SWD', PA2: 'SWD', PA3: 'SWD' };
-const PM_MODE = ['выключен', 'плавающие входы', 'подтяжка вверх', 'подтяжка вниз'];
-tag.pmHist = {};
-tag.pmSel = 0x3FFFFFF;                                   // выводы, выбранные для наблюдения (бит n = вывод n); по умолчанию все
-function pmSet(m) {
-  const s = tag.pmSel >>> 0, b = [0x3E, m | ($('pmSwd').checked ? 0x80 : 0)];
-  if (s !== 0x3FFFFFF) b.push(s & 255, s >>> 8 & 255, s >>> 16 & 255, s >>> 24 & 255);     // команда на 2 байта работает и на прошивке 1.1; маска нужна только при выборе выводов (прошивка 1.2)
-  tag.pmAck = false; clearTimeout(tag.pmTo);
-  tag.pmTo = setTimeout(() => { if (!tag.pmAck) $('pmStat').textContent = TT('метка не ответила на команду монитора. Проверьте версию прошивки в «Метка → Железо»: для выбора выводов нужна 1.2, для остального достаточно 1.1.'); }, 2500);
-  cmd(b, TT('монитор выводов'));
-}
-$('pmGrid').onclick = e => {
-  const c = e.target.closest('.pmc'); if (!c || c.dataset.i === undefined) return;
-  tag.pmSel = (tag.pmSel ^ (1 << +c.dataset.i)) >>> 0;
-  if (tag.pm && tag.pm.mode) pmSet(tag.pm.mode); else renderPins(null);
-};
-$('bPm1').onclick = () => pmSet(1);
-$('bPm2').onclick = () => pmSet(2);
-$('bPm3').onclick = () => pmSet(3);
-$('bPmStop').onclick = () => pmSet(0);
-$('bPmClr').onclick = () => { tag.pmHist = {}; cmd([0x3F, 1], TT('монитор выводов')); };
-$('pmSwd').onchange = () => { if (tag.pm && tag.pm.mode) pmSet(tag.pm.mode); };
-function renderPins(a) {
-  if (a) {
-    tag.pmAck = true;
-    const mode = a[1] & 3, swd = !!(a[1] & 0x80);
-    tag.pm = { mode, swd, el: u16(a, 2), level: u32(a, 4) >>> 0, hi: u32(a, 8) >>> 0, lo: u32(a, 12) >>> 0, edges: u16(a, 16), last: a[18] };
-    if (mode) tag.pmHist[mode] = ((tag.pm.hi & tag.pm.lo) >>> 0);
-  }
-  const m = tag.pm || { mode: 0, swd: false, el: 0, level: 0, hi: 0, lo: 0, edges: 0, last: 255 }; if (!tag.pm) tag.pm = m;
-  const chg = (m.hi & m.lo) >>> 0, cells = [];
-  for (let i = 0; i < PM_N.length; i++) {
-    const nm = PM_N[i], bit = (1 << i) >>> 0;
-    let cls = 'pmc', txt = '', pick = false;
-    if (TT(PM_OWN[nm])) { cls += ' own'; txt = TT(PM_OWN[nm]); }
-    else if (PM_SWD[nm] && !(m.swd && m.mode)) { cls += ' own'; txt = TT('отладка (SWD), не трогаю'); }
-    else if (!(tag.pmSel & bit)) { cls += ' own'; txt = TT('исключён, не трогаю'); pick = true; }
-    else if (!m.mode) { txt = TT('не наблюдается'); pick = true; }
-    else {
-      pick = true;
-      cls += (m.level & bit) ? ' hi' : ' lo';
-      if (chg & bit) { cls += ' chg'; txt = TT('МЕНЯЛСЯ'); } else txt = (m.hi & bit) ? TT('всегда 1') : TT('всегда 0');
-    }
-    cells.push('<div class="' + cls + '"' + (pick ? ' data-i="' + i + '" style="cursor:pointer"' : '') + '><b>' + nm + '</b><br>' + txt + '</div>');
-  }
-  $('pmGrid').innerHTML = cells.join('');
-  $('pmStat').textContent = TT('режим: ') + TT(PM_MODE[m.mode]) + (m.mode ? TT('; идёт ') + m.el + TT(' с из 300; изменений уровня: ') + m.edges + (m.last !== 255 ? TT('; последний менялся ') + PM_N[m.last] : '') : '');
-  // выводы по режимам
-  const names = mask => PM_N.filter((n, i) => (mask >>> i) & 1).join(', ');
-  const L = [];
-  const modes = [1, 2, 3].filter(k => tag.pmHist[k] !== undefined);
-  for (const k of modes) L.push(TT(PM_MODE[k]) + TT(': менялись ') + (tag.pmHist[k] ? names(tag.pmHist[k]) : TT('никакие')) + '.');
-  if (modes.length) {
-    const all = modes.reduce((x, k) => (x & tag.pmHist[k]) >>> 0, 0xFFFFFFFF), up = tag.pmHist[2] || 0, fl = tag.pmHist[1] || 0, dn = tag.pmHist[3] || 0;
-    const SWDM = 0xE, allN = (all & ~SWDM) >>> 0, allS = (all & SWDM) >>> 0;
-    if (modes.length >= 2 && allN) L.push(TT('Менялись при всех проверенных режимах: ') + names(allN) + TT('. Это выход микросхемы, который сам подаёт уровень: самый вероятный кандидат на линию NFC.'));
-    if (allS) L.push(names(allS) + TT(' — выводы отладки (SWD). Они двигаются, когда подключён программатор или идёт обмен по SWD; это не NFC. Для чистой проверки отключите программатор и снимите галочку SWD.'));
-    if (tag.pmHist[2] !== undefined && ((up & ~fl & ~dn) >>> 0)) L.push(TT('Менялись только с подтяжкой вверх: ') + names((up & ~fl & ~dn) >>> 0) + TT('. Типичная линия с открытым стоком (детектор поля).'));
-    if (modes.length >= 2 && ((fl & ~up & ~dn) >>> 0) && tag.pmHist[1] !== undefined) L.push(TT('Менялись только на плавающем входе: ') + names((fl & ~up & ~dn) >>> 0) + TT('. Скорее наводки или утечка, а не сигнал.'));
-    L.push(TT('Как проверять: включите режим, подождите 5 секунд без телефона, затем поднесите телефон к метке (или NFC-карту) и уберите. Если после этого в режиме есть «МЕНЯЛСЯ» только на одном выводе, пришлите его имя.'));
-  }
-  $('pmNote').textContent = L.join('\n');
-}
-renderPins(null);
-
-/* ---- сканер I²C (ответ 0xBB) ---- */
-const PM_FREE = PM_N.map((n, i) => i).filter(i => !PM_OWN[PM_N[i]] && !PM_SWD[PM_N[i]]);
-$('scPins').innerHTML = PM_FREE.map(i => '<label style="margin-right:10px"><input type="checkbox" data-i="' + i + '"' + (['PC5', 'PD2', 'PD3'].includes(PM_N[i]) ? ' checked' : '') + '> ' + PM_N[i] + '</label>').join('');
-$('bScan').onclick = () => {
-  const idx = [...document.querySelectorAll('#scPins input:checked')].map(c => +c.dataset.i);
-  if (idx.length < 2 || idx.length > 6) { toast(TT('Выберите от 2 до 6 выводов')); return; }
-  let m = 0; for (const i of idx) m = (m | (1 << i)) >>> 0;
-  $('scOut').textContent = TT('идёт сканирование: ') + idx.length * (idx.length - 1) + TT(' пар, около ') + Math.ceil(idx.length * (idx.length - 1) * 0.15 + 1) + TT(' с и больше, если линии залипают …');
-  cmd([0x3F, 2, +$('scOpt').value, m & 255, m >>> 8 & 255, m >>> 16 & 255, m >>> 24 & 255], TT('сканер I²C'));
-};
-$('scPwr').innerHTML = PM_FREE.map(i => '<label style="margin-right:10px"><input type="checkbox" data-i="' + i + '"' + (['PC5', 'PD2', 'PD3'].includes(PM_N[i]) ? '' : ' checked') + '> ' + PM_N[i] + '</label>').join('');
-let scLastPwr = false;
-$('bScanPwr').onclick = () => {
-  const idx = [...document.querySelectorAll('#scPins input:checked')].map(c => +c.dataset.i);
-  const pw = [...document.querySelectorAll('#scPwr input:checked')].map(c => +c.dataset.i).filter(i => !idx.includes(i));
-  if (idx.length < 2 || idx.length > 4) { toast(TT('Для подачи питания выберите 2–4 вывода сканирования')); return; }
-  if (!pw.length) { toast(TT('Отметьте хотя бы один вывод питания (не из сканируемых)')); return; }
-  let m = 0, pm = 0; for (const i of idx) m = (m | (1 << i)) >>> 0; for (const i of pw) pm = (pm | (1 << i)) >>> 0;
-  scLastPwr = true;
-  $('scOut').textContent = TT('идёт сканирование с подачей «1»: ') + pw.length + TT(' выводов питания, примерно ') + Math.ceil(pw.length * 2 + 2) + TT(' с …');
-  cmd([0x3F, 5, +$('scOpt').value, m & 255, m >>> 8 & 255, m >>> 16 & 255, m >>> 24 & 255, pm & 255, pm >>> 8 & 255, pm >>> 16 & 255, pm >>> 24 & 255], TT('сканер I²C'));
-};
-$('bScan').addEventListener('click', () => { scLastPwr = false; });
-$('bScanStop').onclick = () => cmd([0x3F, 4], TT('сканер I²C'));
-$('bScanGet').onclick = () => cmd([0x3F, 3], TT('сканер I²C'));
-const I2C_HINT = a => a === 0x55 ? TT('похоже на NXP NTAG I²C (NT3H…)') : (a === 0x53 || a === 0x57) ? TT('похоже на ST25DV (0x53 память пользователя, 0x57 системная)') : (a >= 0x50 && a <= 0x57) ? TT('адрес EEPROM / NFC-памяти') : TT('неизвестное устройство');
-function renderScan(a) {
-  const out = $('scOut'), st = a[1] & 15, opt = a[1] >> 4, total = a[2], done = a[3], stuck = a[4], hits = a[5], pwrHit = a[9], pwrNow = a[10], high = u32(a, 12), held = u32(a, 16);
-  const names = mask => PM_N.filter((n, i) => (mask >>> i) & 1).join(', ') || TT('никакие');
-  const optT = [TT('плавающие'), TT('подтяжка вверх'), TT('подтяжка вниз')][opt] || opt;
-  if (st === 0) { out.textContent = TT('Сканер ещё не запускался.'); return; }
-  const L = [];
-  if (st === 1) L.push(TT('идёт: проверено пар ') + done + TT(' из ') + total + TT(', залипших ') + stuck + TT(', найдено устройств ') + hits + (pwrNow !== 255 ? TT('; сейчас «1» подана на ') + PM_N[pwrNow] : '') + ' …');
-  else L.push((st === 3 ? TT('прервано') : TT('готово')) + TT(' (остальные выводы: ') + optT + TT('): пар ') + done + TT(' из ') + total + TT(', залипших ') + stuck + TT(', найдено устройств ') + hits + '.');
-  if (hits > 0) {
-    const sda = a[6], scl = a[7], ad = a[8];
-    L.push(TT('✔ найдено: SDA=') + PM_N[sda] + ', SCL=' + PM_N[scl] + TT(', адрес 0x') + ad.toString(16).toUpperCase().padStart(2, '0') + TT(' (7 бит); ') + I2C_HINT(ad) + '.');
-    if (pwrHit !== 255) L.push(TT('★ Чип ответил, когда на ') + PM_N[pwrHit] + TT(' была подана «1»: это, скорее всего, его питание (VCC). Запишите этот результат.'));
-    if (hits > 1) L.push(TT('Всего устройств: ') + hits + TT(' (показано первое).'));
-  }
-  L.push(TT('При отпускании поднимались в «1»: ') + names(high) + '.');
-  if (held) L.push(TT('Линия данных «отвечала» на все адреса подряд (это не устройство, а вывод, который держится внизу или поднимается очень медленно): ') + names(held) + TT('. Запишите эти выводы.'));
-  if (st === 2 && hits === 0) {
-    if (scLastPwr) L.push(TT('✖ Чип не отозвался ни при подаче «1» на один из отмеченных выводов питания. Значит, питание чипа идёт не с этих выводов (или I²C там не подключён).'));
-    else if (stuck >= total) L.push(TT('✖ Ни одна пара не поднялась в «1»: линии удерживаются внизу, то есть чип не запитан достаточно. Запустите с другой настройкой остальных выводов (подтяжка вверх, подтяжка вниз) или кнопкой «Сканировать с подачей «1»».'));
-    else L.push(TT('Устройства на адресах 0x08–0x77 не найдено. Попробуйте другую настройку остальных выводов или другую комбинацию выводов.'));
-  }
-  out.textContent = L.join('\n');
-  if (st !== 1) log(TT('сканер I²C: ') + L.join(' | '));
-}
-
 /* ---- NFC-чип по I²C (ответы 0xBC блоки/регистры, 0xBD состояние) ---- */
 let nfcPending = false;
 const NFC = { blk: [], regs: [], regsOk: 0, st: null, fd: [], fdWant: false, bk: [], bkBusy: false, op: null, b0: undefined };
 const NFC_BNAME = ['00 (серийные данные, блокировка, CC)', '01 (начало области NDEF)', '02 (продолжение NDEF)', '38 (динамическая блокировка, по даташиту)', '3A (конфигурация)', 'FE (рабочие регистры)'];
 const NFC_RNAME = ['NC_REG', 'LAST_NDEF_BLOCK', 'SRAM_MIRROR_BLOCK', 'WDT_LS', 'WDT_MS', 'I2C_CLOCK_STR', 'NS_REG'];
 $('bNfcSnap').onclick = () => { nfcPending = true; NFC.blk = []; NFC.regs = []; NFC.regsOk = 0; NFC.st = null; $('nfcOut').textContent = TT('метка включает чип и читает его, это занимает около секунды …'); cmd([0x3F, 0x10], TT('NFC-чип')); };
-$('bNfcLive').onclick = () => {
-  nfcPending = true; NFC.st = null; NFC.fd = []; NFC.fdWant = $('nfcFd').checked;
-  $('nfcOut').textContent = TT('метка включает чип …');
-  if (NFC.fdWant) { const m = nfcFdMask(); cmd([0x3F, 0x11, m & 255, m >>> 8 & 255, m >>> 16 & 255, m >>> 24 & 255], TT('NFC-чип')); }
-  else cmd([0x3F, 0x11], TT('NFC-чип'));
-};
-function nfcFdMask() { let m = 0; for (let i = 0; i < PM_N.length; i++) if (PM_FREE.includes(i) && !['PC5', 'PD2', 'PD3'].includes(PM_N[i])) m |= 1 << i; return m >>> 0; }
 $('bNfcStop').onclick = () => cmd([0x3F, 0x12], TT('NFC-чип'));
 $('bNfcGet').onclick = () => cmd([0x3F, 0x13], TT('NFC-чип'));
 $('nfcShow').onchange = () => renderNfc();
@@ -2318,26 +2011,6 @@ function nfcUrl(blk1, blk2) {
   const pre = ['', 'http://www.', 'https://www.', 'http://', 'https://'][r[4]] || (TT('(код ') + r[4] + ') ');
   let t = String.fromCharCode(...r.slice(5, 4 + r[2]));
   return { pre, t };
-}
-/* --- поиск вывода FD: за 1 мс метка считает, сколько раз вывод был внизу/вверху при поле и без поля --- */
-function nfcFdPart(a) {
-  nfcPending = false;
-  const pin = a[1], f = { pin, lo_f: u32(a, 2), hi_f: u32(a, 6), lo_n: u32(a, 10), hi_n: u32(a, 14) };
-  const k = NFC.fd.findIndex(x => x.pin === pin); if (k >= 0) NFC.fd[k] = f; else NFC.fd.push(f);
-  renderNfc();
-}
-// оценка: FD при выборе метки опускает линию (низкий уровень при поле), без поля линия подтянута вверх
-function fdVerdict(f) {
-  const nf = f.lo_f + f.hi_f, nn = f.lo_n + f.hi_n;
-  if (nf < 30 || nn < 30) return { cls: 0, txt: TT('мало данных (нужны и «с полем», и «без поля»; подносите и убирайте телефон)') };
-  const lowF = f.lo_f / nf, highN = f.hi_n / nn, lowN = f.lo_n / nn;
-  const pct = x => Math.round(x * 100) + '%';
-  const d = TT('с полем внизу ') + pct(lowF) + TT(', без поля вверху ') + pct(highN);
-  if (lowF > 0.2 && highN > 0.9) return { cls: 2, txt: TT('★ ПОХОЖЕ НА FD: ') + d };
-  if (Math.abs(lowF - lowN) > 0.5) return { cls: 1, txt: TT('зависит от поля, но не как ожидалось: ') + d };
-  if (lowF < 0.02 && lowN < 0.02) return { cls: 0, txt: TT('всё время вверху (на поле не реагирует)') };
-  if (lowF > 0.98 && lowN > 0.98) return { cls: 0, txt: TT('всё время внизу (удерживается снаружи)') };
-  return { cls: 0, txt: TT('на поле не реагирует: ') + d };
 }
 /* --- копия чипа --- */
 function nfcBkPart(a) {
@@ -2387,9 +2060,7 @@ function nfcButtons() {
   $('nfcUrlInfo').textContent = u.err ? u.err : TT('в чип запишется ') + u.ndef.length + TT(' байт (') + u.blocks + TT(' блоков из 7 доступных).');
   set('bNfcWr', on && !busy && !u.err);
   set('bNfcRestore', on && full && !busy && !!nfcStock());
-  set('bNfcUnlock', on && full && !busy && $('nfcUnOk').checked && NFC.b0 !== undefined);
-  set('bNfcFind', on && !busy);
-  set('bNfcRescue', on && !busy && $('nfcRsOk').checked);
+  set('bNfcUnlock', on && full && !busy && $('nfcUnOk').checked);
 }
 // NDEF-запись «ссылка»: 03 len D1 01 plen 55 prefix text FE
 function nfcBuild(url) {
@@ -2476,21 +2147,9 @@ $('bNfcUnlock').onclick = () => {
   if (!connected() || NFC.bkBusy) return;
   NFC.bkBusy = true; NFC.op = { what: 'unlock' }; NFC.st = null; nfcPending = true; nfcButtons();
   $('nfcOut2').textContent = TT('метка снимает биты блокировки и проверяет чтением …');
-  cmd([0x3F, 0x22, 0xA5, NFC.b0 & 255], TT('снятие блокировки'));
+  cmd([0x3F, 0x22, 0xA5, (NFC.b0 !== undefined ? NFC.b0 : 0xAA) & 255], TT('снятие блокировки'));
 };
-$('bNfcFind').onclick = () => {
-  if (!connected() || NFC.bkBusy) return;
-  NFC.bkBusy = true; NFC.op = { what: 'find' }; NFC.st = null; nfcPending = true; nfcButtons();
-  $('nfcOut2').textContent = TT('метка проверяет адреса 0x00–0x7F (около 0,2 с) …');
-  cmd([0x3F, 0x30], TT('поиск чипа'));
-};
-$('bNfcRescue').onclick = () => {
-  if (!connected() || NFC.bkBusy) return;
-  NFC.bkBusy = true; NFC.op = { what: 'rescue' }; NFC.st = null; nfcPending = true; nfcButtons();
-  $('nfcOut2').textContent = TT('метка ищет чип и подбирает значение; это может занять до нескольких секунд, не отключайтесь …');
-  cmd([0x3F, 0x31, 0xA5], TT('возврат адреса'));
-};
-for (const id of ['nfcUrl', 'nfcSsid', 'nfcPass', 'nfcAuth', 'nfcUnOk', 'nfcRsOk']) $(id).addEventListener('input', nfcButtons);
+for (const id of ['nfcUrl', 'nfcSsid', 'nfcPass', 'nfcAuth', 'nfcUnOk']) $(id).addEventListener('input', nfcButtons);
 $('nfcKind').addEventListener('change', nfcKindUi);
 $('nfcUrl').value = (() => { try { if (/^https?:$/.test(location.protocol)) return location.origin + location.pathname.replace(/index\.html$/, ''); } catch (e) { /* без адреса страницы */ } return 'https://steanlab.github.io/SESoid/'; })();
 nfcButtons();
@@ -2553,11 +2212,6 @@ function renderNfc() {
   out.textContent = L.join('\n');
   if (st && st.state >= 2 && L.some(x => x)) log(TT('NFC-чип: ') + L.filter(x => x).join(' | '));
 }
-$('bFInfo').onclick = () => cmd([0x20]);
-$('bFErase').onclick = () => { log(TT('стираю сектор ') + $('sec').value + ' ...'); cmd([0x21, +$('sec').value]); };
-$('bFProg').onclick = () => { log(TT('записываю страницу в сектор ') + $('sec').value + ' ...'); cmd([0x22, +$('sec').value]); };
-$('bFScan').onclick = () => cmd([0x23, +$('sec').value, 0]);
-$('bVer').onclick = () => { log(TT('читаю слот ') + $('vSlot').value + TT(' из flash ...')); cmd([0x24, +$('vSlot').value]); };
 $('bClearLog').onclick = () => { logEl.textContent = ''; };
 $('bCopyLog').onclick = () => { navigator.clipboard.writeText(logEl.textContent).then(() => toast(TT('Журнал скопирован')), () => toast(TT('Не удалось скопировать'))); };
 
@@ -2653,17 +2307,6 @@ $('bUpload').onclick = async () => {
   } catch (e) { log(TT('загрузка прервана: ') + e.message); $('upRes').textContent = TT('Прервано: ') + e.message; $('upRes').className = 'n bad'; }
   upRunning = false; progOff('up'); $('bUpStop').disabled = true; updateUpButtons(); renderSlots();
 };
-$('bRam').onclick = async () => {
-  const total = +$('tSize').value, img = new Uint8Array(total); for (let i = 0; i < total; i++) img[i] = (i * 31 + (i >> 8) * 7 + 5) & 255;
-  $('bRam').disabled = true;
-  try { const r = await uploadData(img, 0, 0, null); $('ramRes').textContent = (r.ok ? TT('ГОТОВО: контрольная сумма совпала. ') : TT('ОШИБКА: сумма не совпала. ')) + total + TT(' байт за ') + r.dt.toFixed(1) + TT(' с = ') + (total / r.dt / 1024).toFixed(2) + TT(' КБ/с; повторов ') + r.retried; log($('ramRes').textContent); }
-  catch (e) { $('ramRes').textContent = TT('Прервано: ') + e.message; }
-  $('bRam').disabled = !connected();
-};
-
-/* ===================================================================================================================
-   ЗАПУСК
-   =================================================================================================================== */
 $('tabs').addEventListener('click', e => {
   const t = e.target.dataset && e.target.dataset.t; if (!t) return;
   for (const b of $('tabs').children) b.classList.toggle('act', b === e.target);
@@ -2682,11 +2325,10 @@ function applyLang() {
   const keep = { cInt: $('cInt').value, cTx: $('cTx').value };
   const ok = f => { try { f(); } catch (e) { /* a part that is not ready yet */ } };
   ok(buildControls); ok(buildPresets); ok(writeCtls);
-  ok(() => { const up = $('upSlot'); for (let s = 1; s <= 7; s++) if (up.options[s - 1]) up.options[s - 1].text = TT('слот ') + s; });
+  ok(() => { const up = $('upSlot'); for (let s = 1; s <= 10; s++) if (up.options[s - 1]) up.options[s - 1].text = TT('слот ') + s; });
   ok(buildCfgUi); ok(() => { $('cInt').value = keep.cInt; $('cTx').value = keep.cTx; }); ok(fillCfg);
   ok(renderSlots); ok(renderTag); ok(renderSlideInfo); ok(renderHw);
   ok(() => setConn(connected()));
-  for (const [op, fn] of [[0xB8, renderPdiag], [0xB9, renderClock], [0xBA, renderPins], [0xBB, renderScan]]) if (LAST[op]) ok(() => fn(LAST[op]));
   ok(renderNfc); ok(nfcButtons); ok(labelCtls);
   ok(() => { const rev = new Map(); for (const [r, e] of EN_JS) rev.set(e, r); const ru = rev.get(srcName) || srcName; srcName = TT(ru); if (src) { $('srcName').textContent = srcName + ' · ' + (src.width || src.naturalWidth) + '×' + (src.height || src.naturalHeight); schedule(); } });
 }

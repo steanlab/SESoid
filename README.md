@@ -24,7 +24,7 @@ Control page ("Gecko Slide"): https://steanlab.github.io/SESoid (source: `docs/i
 
 | Path | Content |
 |---|---|
-| `v300_ble_probe.slcp`, `main.c`, `app.c` | project file, start-up, radio set-up |
+| `firmware/sesoid.slcp`, `main.c`, `app.c` | project file, start-up, radio set-up |
 | `ble_ll.c`, `ble_att.c`, `ble_acc.c` | link layer, attribute layer, access window |
 | `ble_ctl.c`, `ble_up.c`, `ble_slide.c` | commands, slot upload and erase, slideshow and settings |
 | `ble_panel.c`, `ble_splash.c`, `ble_demo.c`, `ble_font7x14.c` | panel driver, boot splash, demo pictures and hardware screen |
@@ -33,19 +33,19 @@ Control page ("Gecko Slide"): https://steanlab.github.io/SESoid (source: `docs/i
 | `docs/HARDWARE.md` | everything found out about the tag's hardware: pins, panel protocol, flash map, NFC chip, clocks |
 | `docs/FACTORY_TAG.md` | first install on a factory (debug-locked) tag |
 | `tools/` | `ble_probe.py` (flash the image and read diagnostics over SWD), `v300_unlock.py` (remove the debug lock), `make_splash.py`, `ll_sim.py` |
-| `hosttest/`, `pagetest/` | host tests of the firmware modules and a headless test of the page |
+| `tests/host/`, `tests/page/` | host tests of the firmware modules and a headless test of the page |
 | `.github/workflows/build.yml`, `Dockerfile` | build |
 
 ## Build
 
-GitHub Actions (`.github/workflows/build.yml`) builds with Gecko SDK 4.4.1 and publishes `v300_ble_probe.bin` as the artifact `v300_ble_probe`. No local toolchain is needed. The firmware starts at flash address 0 and uses no bootloader.
+GitHub Actions (`.github/workflows/build.yml`) builds with Gecko SDK 4.4.1 and publishes `sesoid.bin` as the artifact `sesoid`. No local toolchain is needed. The firmware starts at flash address 0 and uses no bootloader.
 
 ## Flash
 
 With a CMSIS-DAP debug probe on SWD and `pyocd`:
 
 ```
-python tools/ble_probe.py --pack ./SiliconLabs.GeckoPlatform_EFR32FG22_DFP.2025.12.1.pack --flash v300_ble_probe.bin --watch
+python tools/ble_probe.py --pack ./SiliconLabs.GeckoPlatform_EFR32FG22_DFP.2025.12.1.pack --flash sesoid.bin --watch
 ```
 
 A factory tag is debug-locked: follow `docs/FACTORY_TAG.md` first.
@@ -53,8 +53,8 @@ A factory tag is debug-locked: follow `docs/FACTORY_TAG.md` first.
 ## Tests
 
 ```
-sh hosttest/build_slide_test.sh      # also: up, acc, batt, nfc, od, hwtest, panel, demo
-node pagetest/page_test.js "$PWD/docs/index.html" /tmp/pt
+sh tests/host/build_slide_test.sh      # also: up, acc, batt, nfc, od, hwtest, panel, demo
+node tests/page/page_test.js "$PWD/docs/index.html" /tmp/pt
 ```
 
 The host tests build the firmware modules on a PC; the page test runs the page in headless Chromium with a simulated tag.
