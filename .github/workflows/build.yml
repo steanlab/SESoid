@@ -12,8 +12,8 @@ jobs:
 
       - name: Locate the project
         run: |
-          f=$(find . -name firmware/sesoid.slcp -not -path './.git/*' | head -1)
-          test -n "$f" || { echo "firmware/sesoid.slcp not found in the repository"; exit 1; }
+          f=$(find . -name sesoid.slcp -not -path './.git/*' | head -1)
+          test -n "$f" || { echo "sesoid.slcp not found in the repository"; exit 1; }
           echo "PROJ=$(dirname "$f")" >> "$GITHUB_ENV"
           echo "project folder: $(dirname "$f")"
 
@@ -92,8 +92,8 @@ jobs:
             echo "=== candidate SDK: $GSDK_PATH (id $SDKID, version $SDKVER) ==="
             sz=$(stat -c %s "$GSDK_PATH/$RAILREL" 2>/dev/null || echo 0)
             echo "RAIL xG22 library in this SDK: $sz bytes"
-            sed -i "s/^sdk: .*/sdk: {id: $SDKID, version: $SDKVER}/" firmware/sesoid.slcp
-            grep '^sdk:' firmware/sesoid.slcp
+            sed -i "s/^sdk: .*/sdk: {id: $SDKID, version: $SDKVER}/" sesoid.slcp
+            grep '^sdk:' sesoid.slcp
             slc configuration --sdk="$GSDK_PATH" 2>&1 | tail -1 || true
             slc signature trust --sdk "$GSDK_PATH" 2>&1 | tail -1 || true
             slc configuration --gcc-toolchain="$(dirname "$(dirname "$(command -v arm-none-eabi-gcc)")")/" 2>&1 | tail -1 || true
@@ -111,7 +111,7 @@ jobs:
               esac
               rm -rf ./out
               echo "--- variant $variant $TP"
-              if env HOME=/tmp/h $VENV slc generate $TP -s "$GSDK_PATH" -p firmware/sesoid.slcp -o makefile -d ./out -cp > "gen${tag}_$variant.log" 2>&1; then
+              if env HOME=/tmp/h $VENV slc generate $TP -s "$GSDK_PATH" -p sesoid.slcp -o makefile -d ./out -cp > "gen${tag}_$variant.log" 2>&1; then
                 tail -5 "gen${tag}_$variant.log"; gen_ok=1; break
               else
                 grep -v "^  " "gen${tag}_$variant.log" | grep -v "Potential jar issue" | head -8 | cut -c1-300
