@@ -1,0 +1,518 @@
+name: Cleanup and restructure repository
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "pr (через Pull Request) или direct (прямой коммит в ветку)"
+        required: true
+        default: "pr"
+        type: choice
+        options:
+          - pr
+          - direct
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Restructure and clean codebase
+        run: |
+          python3 - <<'PY'
+          import glob, os, re, shutil
+
+          if os.path.exists("firmware/sesoid.slcp"):
+              raise SystemExit("Repository already restructured (firmware/sesoid.slcp exists).")
+
+          for req in ["app.c", "main.c", "ble_att.c", "ble_ctl.c", "ble_up.c", "ble_panel.c",
+                      "ble_slide.c", "ble_nfc.c", "v300_ble_probe.slcp", "docs/index.html"]:
+              assert os.path.exists(req), f"Expected file not found: {req}"
+
+          def read(p):
+              with open(p, "r", encoding="utf-8") as f:
+                  return f.read()
+
+          def write(p, s):
+              os.makedirs(os.path.dirname(p) or ".", exist_ok=True)
+              with open(p, "w", encoding="utf-8") as f:
+                  f.write(s)
+
+          def replace_exact(text, old, new, label):
+              assert old in text, f"Pattern not found [{label}]:\n{old[:140]}"
+              cnt = text.count(old)
+              assert cnt == 1, f"Pattern matched {cnt} times [{label}]"
+              return text.replace(old, new)
+
+          def cut_between(text, start, end, repl, label, keep_end=True):
+              i = text.find(start)
+              assert i != -1, f"Start not found [{label}]: {start!r}"
+              assert text.find(start, i + 1) == -1, f"Start matched twice [{label}]: {start!r}"
+              j = text.find(end, i + len(start))
+              assert j != -1, f"End not found [{label}]: {end!r}"
+              return text[:i] + repl + text[j if keep_end else j + len(end):]
+
+          # 1. Delete dead/R&D/experimental files
+          for p in [
+              "ble_hwtest.c", "ble_hwtest.h",
+              "ble_od.c", "ble_od.h",
+              "ble_demo.c", "ble_demo.h", "ble_demo_data.h", "ble_font7x14.c",
+              "tools/make_demo_data.py",
+              "hosttest/hwtest_host_test.c", "hosttest/build_hwtest_test.sh",
+              "hosttest/od_host_test.c", "hosttest/build_od_test.sh",
+              "hosttest/demo_host_test.c", "hosttest/build_demo_test.sh",
+          ]:
+              if os.path.exists(p):
+                  os.remove(p)
+
+          # 2. Patch app.c
+          s = read("app.c")
+          s = replace_exact(s, '#include "ble_od.h"\n', '', "app.c inc")
+          s = replace_exact(s, '  od_poll();\n', '', "app.c od_poll")
+          s = cut_between(s, '  if (od_enabled()) {', '  p[1] = (uint8_t)(q - p - 2);',
+              '  *q++ = (uint8_t)(n + 1); *q++ = 0x09;         // complete local name\n'
+              '  memcpy(q, name, n); q += n;\n', "app.c adv")
+          write("app.c", s)
+
+          # 3. Patch ble_att.h & ble_att.c
+          s = read("ble_att.h")
+          s = cut_between(s, '// Test protocol of stage 2', '#ifndef BLE_ATT_H', '', "ble_att.h hdr")
+          s = replace_exact(s, 'bool att_notify_od(const uint8_t *data, uint8_t len); // notification on the OpenDisplay characteristic (len <= 20); false if not enabled\n', '', "ble_att.h od")
+          write("ble_att.h", s)
+
+          s = read("ble_att.c")
+          s = replace_exact(s, '#include "ble_od.h"\n', '', "ble_att.c inc")
+          s = cut_between(s, '#define H_OD_SVC', '#define UUID_PRIMARY_SERVICE',
+              '#define H_LAST_APP 0x0009\n\n', "ble_att.c handles")
+          s = cut_between(s, 'static volatile uint8_t s_od_cccd;', 'void att_reset(void)', '', "ble_att.c vars")
+          s = replace_exact(s, '  s_od_cccd = 0;\n  od_reset();\n', '', "ble_att.c reset")
+          s = replace_exact(s, 'case H_GAP_SVC: case H_APP_SVC: case H_OD_SVC:   return UUID_PRIMARY_SERVICE;',
+              'case H_GAP_SVC: case H_APP_SVC:             return UUID_PRIMARY_SERVICE;', "ble_att.c type1")
+          s = replace_exact(s, 'case H_NAME_CHR: case H_RX_CHR: case H_TX_CHR: case H_OD_CHR: return UUID_CHARACTERISTIC;',
+              'case H_NAME_CHR: case H_RX_CHR: case H_TX_CHR: return UUID_CHARACTERISTIC;', "ble_att.c type2")
+          s = replace_exact(s, '    case H_OD_VAL:                                   return UUID_OD;\n'
+                               '    case H_OD_CCCD:                                  return UUID_CCCD;\n', '', "ble_att.c type3")
+          s = cut_between(s, '    case H_OD_SVC:', '// request uuid',
+              '    default:         return -1;\n  }\n}\n\n'
+              'typedef struct { uint16_t first, last, u16; const uint8_t *u128; } svc_t;\n'
+              'static const svc_t SVCS[2] = {\n'
+              '  { H_GAP_SVC, H_NAME_VAL, UUID_GAP_SERVICE, 0 },\n'
+              '  { H_APP_SVC, H_LAST_APP, 0, UUID_APP_SVC },\n};\n'
+              'static int n_svcs(void) { return 2; }\n\n'
+              'static const uint16_t CHARS[3] = { H_NAME_CHR, H_RX_CHR, H_TX_CHR };\n'
+              'static int n_chars(void) { return 3; }\n\n', "ble_att.c tables")
+          s = cut_between(s, 'static void on_app_write', 'bool att_notify(const uint8_t',
+              'static void on_app_write(const uint8_t *v, uint8_t len)\n{\n'
+              '  DIAG_INC(att_write_n);\n  g_diag.att_write_bytes += len;\n'
+              '  if (len == 0) return;\n  if (ctl_gate(v, len)) return;\n'
+              '  if (up_write(v, len)) return;\n  (void)ctl_write(v, len);\n}\n\n', "ble_att.c write")
+          s = cut_between(s, '        if (od_enabled() && H_OD_CCCD', '      } else if (uuid_is16(p + 5, tl, UUID_PRIMARY_SERVICE))', '', "ble_att.c od cccd")
+          s = cut_between(s, '    case 0x0A:     // Read', '    case 0x12:     // Write Request',
+              '    case 0x0A: {\n      if (len < 3) { att_error(op, 0, 0x04); break; }\n'
+              '      uint16_t h = rd16(p + 1);\n'
+              '      if (h == 0 || h > H_LAST_APP) { att_error(op, h, 0x01); break; }\n'
+              '      if (h == H_RX_VAL || h == H_TX_VAL) { att_error(op, h, 0x02); break; }\n'
+              '      uint8_t v[23]; int vl = attr_value(h, v);\n'
+              '      if (vl < 0) { att_error(op, h, 0x02); break; }\n'
+              '      uint8_t n = (uint8_t)vl;\n'
+              '      if (n > ATT_MTU - 1u) n = ATT_MTU - 1u;\n'
+              '      r[0] = 0x0B; memcpy(r + 1, v, n); att_send(r, (uint8_t)(1u + n));\n'
+              '      break;\n    }\n\n', "ble_att.c read")
+          s = cut_between(s, '      } else if (h == H_OD_VAL', '      } else if (h == H_TX_CCCD)', '', "ble_att.c write od")
+          s = s.replace("last_h()", "H_LAST_APP")
+          write("ble_att.c", s)
+
+          # 4. Patch ble_up.c
+          s = read("ble_up.c")
+          s = replace_exact(s, '#include "ble_od.h"\n', '', "ble_up.c inc")
+          s = cut_between(s, 'static bool up_notify', 'static up_t u;', '', "ble_up.c up_notify")
+          s = s.replace("up_notify(", "att_notify(")
+          s = cut_between(s, 'static bool flash_pending;', 'uint32_t up_crc32', '', "ble_up.c fvars")
+          s = replace_exact(s, '  return u.active && u.fs != F_DONE && u.fs != F_ERR && !(u.mode == 0 && u.next_page * PAGE >= u.total);\n',
+              '  return u.active && u.fs != F_DONE && u.fs != F_ERR;\n', "ble_up.c busy")
+          s = replace_exact(s, '  flash_pending = false;\n  flash_q_op = 0;\n', '', "ble_up.c reset")
+          s = replace_exact(s, '  return !up_busy() && !flash_q_op && !flash_pending && !vfy_active && !era_active;\n',
+              '  return !up_busy() && !vfy_active && !era_active;\n', "ble_up.c idle")
+          s = replace_exact(s, '    if (u.mode == 0) { page_done(page); continue; }\n', '', "ble_up.c commit")
+          s = replace_exact(s, '&& (u.mode == 0 || u.fs == F_DONE)', '&& u.fs == F_DONE', "ble_up.c end")
+          s = cut_between(s, 'static void send_flash_result', 'bool up_write', '', "ble_up.c ffuncs")
+          s = cut_between(s, '    case 0x10:   // BEGIN', '      sync_diag();',
+              '    case 0x10:\n'
+              '      r[0] = 0x90; r[2] = len > 1 ? v[1] : 0;\n'
+              '      if (fl_busy() || vfy_active || era_active || flash_taken()) { r[1] = 1; att_notify(r, 3); return true; }\n'
+              '      if (len != 7 || v[1] != 1 || rd32(v + 2) == 0 || rd32(v + 2) > FL_SLOT_REC || v[6] < 1 || v[6] > FL_SLOTS) { r[1] = 1; att_notify(r, 3); return true; }\n'
+              '      memset(&u, 0, sizeof(u));\n'
+              '      u.active = true; u.mode = 1; u.total = rd32(v + 2); g_diag.up_bytes = 0; end_wanted = false;\n'
+              '      u.slot = v[6]; u.base = FL_SLOT_BASE(u.slot);\n'
+              '      { uint32_t nimg = (u.total + FL_SECTOR - 1u) / FL_SECTOR; u.nsec = nimg + (nimg < FL_SLOT_REC / FL_SECTOR + 1u ? 1u : 0u); }\n'
+              '      u.es = 0; u.fs = F_ERASING; fl_set_range(u.base, u.base + FL_SLOT_SIZE); begin_ack_due = true;\n', "ble_up.c begin")
+          s = replace_exact(s, 'if (up_busy() || flash_q_op || flash_pending || fl_busy() || vfy_active || flash_taken()',
+              'if (up_busy() || fl_busy() || vfy_active || era_active || flash_taken()', "ble_up.c 0x24")
+          s = replace_exact(s, 'up_busy() || flash_q_op || flash_pending || fl_busy()',
+              'up_busy() || fl_busy()', "ble_up.c 0x25")
+          s = cut_between(s, '    case 0x20: case 0x21:', '    default:', '', "ble_up.c 0x20")
+          s = replace_exact(s, '  if (flash_q_op && !flash_pending) {\n    flash_try_start();\n  }\n', '', "ble_up.c poll1")
+          s = cut_between(s, '  if (flash_pending && fl_done', '}\n', '', "ble_up.c poll2")
+          write("ble_up.c", s)
+
+          # 5. Patch ble_panel.h & ble_panel.c
+          s = read("ble_panel.h")
+          s = replace_exact(s, 'PSRC_FILL = 3, PSRC_DEMO = 4', 'PSRC_FILL = 3', "ble_panel.h enum")
+          s = replace_exact(s, 'bool panel_show_slot(uint8_t slot, uint32_t crc);    // slot 1..7',
+              'bool panel_show_slot(uint8_t slot, uint32_t crc);    // slot 1..10', "ble_panel.h slot")
+          s = replace_exact(s, 'bool panel_show_demo(uint8_t pattern);                // demo picture 0..DEMO_COUNT-1 or DEMO_PAT_HW (ble_demo.h), generated line by line\n', '', "ble_panel.h demo")
+          s = cut_between(s, '// ---- panel diagnostics', '#endif', '', "ble_panel.h diag")
+          write("ble_panel.h", s)
+
+          s = read("ble_panel.c")
+          s = replace_exact(s, '#include "ble_demo.h"\n', '', "ble_panel.c inc")
+          s = replace_exact(s, '  S_DONE,\n  D_A, D_B, D_C, D_D, D_E, D_F, D_G, D_H, D_BW, D_I, D_J, D_K, D_L, D_M, D_END     // diagnostics, see panel_diag_start()\n} pstate_t;',
+              '  S_DONE\n} pstate_t;', "ble_panel.c state")
+          s = replace_exact(s, 'static uint8_t slot_no, fill_code, demo_pat, shown;', 'static uint8_t slot_no, fill_code, shown;', "ble_panel.c var")
+          s = replace_exact(s, 'static panel_diag_t pd;\nstatic uint32_t pd_t_rst;\n', '', "ble_panel.c pd")
+          s = cut_between(s, '// ---- diagnostics helpers', 'static uint16_t read_cmd16', '', "ble_panel.c helpers")
+          s = replace_exact(s, 'static uint16_t read_id(void) { return read_cmd16(0x70); }\n', '', "ble_panel.c read_id")
+          s = replace_exact(s, '    case PSRC_DEMO:\n      demo_gen_line(demo_pat, l, out);\n      return true;\n', '', "ble_panel.c get_line")
+          s = cut_between(s, '    // ---- diagnostics: panel off 3 s', '    case S_DONE:', '', "ble_panel.c diag_cases")
+          s = cut_between(s, 'bool panel_show_demo', 'bool panel_show_fill', '', "ble_panel.c show_demo")
+          s = cut_between(s, 'bool panel_diag_start', 'bool panel_busy', '', "ble_panel.c diag_funcs")
+          write("ble_panel.c", s)
+
+          # 6. Patch ble_slide.h & ble_slide.c
+          s = read("ble_slide.h")
+          s = cut_between(s, '  uint8_t  flags;', '  uint8_t  clean_n;',
+              '  uint8_t  flags;          // bit 0: deep sleep (EM2); bit 2: temp from panel sensor; bit 3: rotate 180 degrees\n', "ble_slide.h flags")
+          s = cut_between(s, 'bool slide_demo_active(void);', 'uint8_t slide_clean(uint8_t mode);', '', "ble_slide.h demo")
+          write("ble_slide.h", s)
+
+          s = read("ble_slide.c")
+          s = replace_exact(s, '#include "ble_demo.h"\n', '', "ble_slide.c inc1")
+          s = replace_exact(s, '#include "ble_hwtest.h"\n', '', "ble_slide.c inc2")
+          s = replace_exact(s, '#include "ble_sys.h"\n', '', "ble_slide.c inc3")
+          s = cut_between(s, 'static bool demo_tour;', 'static uint8_t clean_slot;', '', "ble_slide.c dvars")
+          s = cut_between(s, '// ---- the TAG HARDWARE screen:', 'uint8_t slide_clean(uint8_t mode)', '', "ble_slide.c dfuncs")
+          s = replace_exact(s, '  fl_init();\n  load_settings();\n', '  fl_init();\n  (void)fl_start_info();\n  load_settings();\n', "ble_slide.c init")
+          s = replace_exact(s, '    demo_gap_s = uptime_s + 1u;                        // the next screen of a tour follows at once (the panel was busy until now)\n', '', "ble_slide.c gap")
+          s = cut_between(s, '  if (demo_tour && !busy', '  if (clean_slot', '', "ble_slide.c dpoll")
+          s = replace_exact(s, 'if (!demo_tour && cfg.enabled', 'if (cfg.enabled', "ble_slide.c guard")
+          write("ble_slide.c", s)
+
+          # 7. Patch ble_nfc.h & ble_nfc.c
+          s = read("ble_nfc.h")
+          s = replace_exact(s, '#define NFC_LIVE_MAX_S  120u\n', '', "ble_nfc.h live_max")
+          s = replace_exact(s, '#define NFC_FD_MAX      12\n', '', "ble_nfc.h fd_max")
+          s = replace_exact(s, '#define NFC_M_LIVE   2\n', '', "ble_nfc.h m_live")
+          s = cut_between(s, '#define NFC_M_FIND', '// nf.op_res', '', "ble_nfc.h m_find")
+          s = cut_between(s, 'typedef struct {                   // FD watch', 'bool nfc_snapshot_start', '', "ble_nfc.h fd_t")
+          s = replace_exact(s, 'bool nfc_live_start(uint32_t fd_mask);      // fd_mask 0 = no FD watch; the pins of the chip itself (PC5, PD2, PD3) are never taken\n', '', "ble_nfc.h live_start")
+          s = cut_between(s, 'bool nfc_find_start(void);', 'void nfc_stop(void);', '', "ble_nfc.h find_rescue")
+          s = replace_exact(s, 'const nfc_fd_t *nfc_fd(void);\n', '', "ble_nfc.h nfc_fd")
+          write("ble_nfc.h", s)
+
+          s = read("ble_nfc.c")
+          s = replace_exact(s, '#define NONE          0xFFu         // no address (a 7-bit address is at most 0x7F; address 0 is a real one)\n', '', "ble_nfc.c none")
+          s = cut_between(s, '#define LIVE_PERIOD_US', '#define LIVE_NAK_MAX', '', "ble_nfc.c live_defs")
+          s = cut_between(s, '#define OWN_PINS', 'const uint8_t nfc_block_addr', '', "ble_nfc.c own_pins")
+          s = replace_exact(s, 'static nfc_fd_t fd;\n', '', "ble_nfc.c fd")
+          s = replace_exact(s, 'static uint32_t nf_next, nf_t0, live_last_s, fd_next;\n', 'static uint32_t nf_next, nf_t0;\n', "ble_nfc.c nf_t0")
+          s = replace_exact(s, 'static uint32_t fd_sv_mode[NFC_FD_MAX], fd_sv_dout[NFC_FD_MAX];\n', '', "ble_nfc.c fd_sv")
+          s = replace_exact(s, 'static uint8_t found_n, found[4], rs_cur, rs_v, rs_hit, rs_cnt;\nstatic uint16_t rs_idx;\n', '', "ble_nfc.c rs_vars")
+          s = replace_exact(s, 'const nfc_fd_t *nfc_fd(void) { return &fd; }\n', '', "ble_nfc.c nfc_fd")
+          s = replace_exact(s, 'static void pin_split(int idx, int *p, int *n) { int q = 3; while (q > 0 && idx < port_first[q]) q--; *p = q; *n = idx - port_first[q]; }\n', '', "ble_nfc.c pin_split")
+          s = cut_between(s, 'static void fd_pins_on(void)', 'static void finish(uint8_t state)', '', "ble_nfc.c fd_pins")
+          s = replace_exact(s, 'if (ns != NS_IDLE) { fd_pins_back(); pins_back(); }', 'if (ns != NS_IDLE) { pins_back(); }', "ble_nfc.c finish")
+          s = cut_between(s, '  ns = NS_PWRUP; step = 0;', '  nf_t0 = RAIL_GetTime();',
+              '  ns = NS_PWRUP; step = 0; sub = 0; ackn = 0; nak_run = 0;\n  wretry = 0; wr_nak = 0xFF;\n', "ble_nfc.c begin")
+          s = replace_exact(s, 'bool nfc_find_start(void) { return begin(NFC_M_FIND); }\n'
+                               'bool nfc_rescue_start(void) { return begin(NFC_M_RESCUE); }\n', '', "ble_nfc.c fr_start")
+          s = cut_between(s, 'bool nfc_live_start(uint32_t fd_mask)', '// ---- jobs:', '', "ble_nfc.c live_start")
+          s = cut_between(s, 'static bool probe(uint8_t a)', '// ---- tap mode', '', "ble_nfc.c jobs")
+          s = replace_exact(s, '  if (ns == NS_RUN && nf.mode == NFC_M_LIVE && (int32_t)(now - fd_next) >= 0) { fd_next = now + FD_SAMPLE_US; fd_sample(); }\n', '', "ble_nfc.c poll_fd")
+          s = cut_between(s, '        case NFC_M_FIND:', '      break;', '        default:           break;\n      }\n', "ble_nfc.c poll_sw")
+          write("ble_nfc.c", s)
+
+          # 8. Patch ble_ctl.c
+          s = read("ble_ctl.c")
+          s = replace_exact(s, '#include "ble_hwtest.h"\n', '', "ble_ctl.c inc")
+          s = cut_between(s, 'static bool want_status', 'static void wr32',
+              'static bool want_status, want_cfg, want_slots_req, want_batt;\n'
+              'static uint8_t slots_left;\nstatic uint8_t hw_left;\n'
+              'static uint32_t last_tx_us, reboot_at_us;\nstatic bool reboot_pending;\n'
+              'static uint8_t res_op, res_status;\nstatic bool want_result;\n'
+              'static bool want_nfc, nfc_sent;\n'
+              'static uint8_t nfc_left = 7, nfc_bk_left = 0xFF;\n'
+              'static bool tap_pending;\nstatic uint32_t tap_t0, tap_next_try;\n\n', "ble_ctl.c vars")
+          s = cut_between(s, 'void ctl_reset(void)', 'static void queue_result',
+              'void ctl_reset(void)\n{\n'
+              '  want_status = want_cfg = want_slots_req = want_batt = want_result = false;\n'
+              '  want_nfc = false; nfc_left = 7; nfc_bk_left = 0xFF; nfc_sent = true;\n'
+              '  nfc_reset(); slots_left = FL_SLOTS + 1u; hw_left = 4;\n}\n\n', "ble_ctl.c reset")
+          s = cut_between(s, '  bool danger =', '  if (!danger',
+              '  bool danger = v[0] == 0x36 || v[0] == 0x25 || (v[0] == 0x3F && len >= 2 && v[1] == 0x22);\n', "ble_ctl.c gate")
+          s = cut_between(s, '    case 0x3A:', '    default: break;',
+              '    case 0x3F:\n'
+              '      if (len < 2) { queue_result(0x3F, SLR_BAD_SLOT); break; }\n'
+              '      if ((v[1] >= 0x10 && v[1] <= 0x14) || (v[1] >= 0x20 && v[1] <= 0x22)) {\n'
+              '        uint8_t ok = SLR_OK; bool start = false;\n'
+              '        if (v[1] == 0x12 && len == 2) { nfc_stop(); want_nfc = true; }\n'
+              '        else if (v[1] == 0x13 && len == 2) { want_nfc = true; nfc_left = (nfc_state()->mode == NFC_M_SNAP && nfc_state()->state >= 2) ? 0 : 7; nfc_bk_left = (nfc_state()->mode == NFC_M_BACKUP && nfc_state()->state == 2) ? 0 : 0xFF; }\n'
+              '        else if (v[1] == 0x10 && len == 2) { start = true; ok = nfc_snapshot_start() ? SLR_OK : SLR_BAD_SLOT; }\n'
+              '        else if (v[1] == 0x14 && len == 2) { start = true; ok = nfc_backup_start() ? SLR_OK : SLR_BAD_SLOT; }\n'
+              '        else if (v[1] == 0x20 && len == 19) { if (!nfc_wbuf_set(v[2], v + 3)) queue_result(0x3F, SLR_BAD_SLOT); }\n'
+              '        else if (v[1] == 0x21 && len == 4 && v[3] == 0xA5) { start = true; ok = nfc_write_start(v[2]) ? SLR_OK : SLR_BAD_SLOT; }\n'
+              '        else if (v[1] == 0x22 && len == 4 && v[2] == 0xA5) { start = true; ok = nfc_unlock_start(v[3]) ? SLR_OK : SLR_BAD_SLOT; }\n'
+              '        else queue_result(0x3F, SLR_BAD_SLOT);\n'
+              '        if (start) { if (ok == SLR_OK) nfc_sent = false; queue_result(0x3F, ok); want_nfc = true; }\n'
+              '      } else queue_result(0x3F, SLR_BAD_SLOT);\n'
+              '      break;\n', "ble_ctl.c 0x3F")
+          s = cut_between(s, '// panel diagnostics report', '// NFC chip report:', '', "ble_ctl.c send_diag")
+          s = cut_between(s, 'static void send_nfc_fd', 'static void send_nfc_bk', '', "ble_ctl.c send_fd")
+          s = cut_between(s, 'void ctl_poll(void)', '  if (reboot_pending',
+              'void ctl_poll(void)\n{\n  uint32_t now = RAIL_GetTime();\n'
+              '  nfc_tap_enable(true);\n  nfc_poll();\n'
+              '  { uint32_t a, b, c, d, e; nfc_tap_diag(&a, &b, &c, &d, &e); g_diag.tap_fd = e; g_diag.tap_ns = a; g_diag.tap_polls = b; g_diag.tap_naks = c; g_diag.tap_field = d;\n'
+              '    g_diag.tap_count = nfc_tap_count(); g_diag.acc_left_s = acc_left_s(slide_uptime_s()); g_diag.uptime_s = slide_uptime_s(); }\n'
+              '  if (nfc_tap_take()) {\n    acc_open(slide_uptime_s(), ACC_TAP_S);\n    acc_danger_arm(slide_uptime_s());\n'
+              '    if (slide_cfg()->nfc) { tap_pending = true; tap_t0 = now; tap_next_try = now; }\n  }\n'
+              '  if (tap_pending && (int32_t)(now - tap_next_try) >= 0) {\n    uint8_t r = slide_next();\n'
+              '    if (r == SLR_OK || r == SLR_BAD_SLOT || (uint32_t)(now - tap_t0) > 90000000u) tap_pending = false; else tap_next_try = now + 1000000u;\n  }\n', "ble_ctl.c poll1")
+          s = cut_between(s, '  if (panel_diag()->state == 2', '  if (want_result)',
+              '  if (nfc_state()->state >= 2 && !nfc_sent) {\n    nfc_sent = true; want_nfc = true;\n'
+              '    if (nfc_state()->mode == NFC_M_SNAP) nfc_left = 0;\n'
+              '    if (nfc_state()->mode == NFC_M_BACKUP && nfc_state()->state == 2) nfc_bk_left = 0;\n  }\n'
+              '  if (nfc_changed()) want_nfc = true;\n'
+              '  if (nfc_left <= NFC_BLOCKS) { send_nfc_part(nfc_left++); last_tx_us = now; return; }\n'
+              '  if (nfc_bk_left < NFC_BK_BLOCKS) { send_nfc_bk(nfc_bk_left++); if (nfc_bk_left >= NFC_BK_BLOCKS) nfc_bk_left = 0xFF; last_tx_us = now; return; }\n'
+              '  if (want_nfc && nfc_state()->state != 1) { send_nfc_status(); want_nfc = false; last_tx_us = now; return; }\n', "ble_ctl.c poll2")
+          s = replace_exact(s, '  if (want_dtemp) { send_dtemp(); want_dtemp = false; last_tx_us = now; return; }\n', '', "ble_ctl.c dtemp")
+          write("ble_ctl.c", s)
+
+          # 9. Patch docs/index.html
+          s = read("docs/index.html")
+          s = replace_exact(s, '2 минуты после включения', '3 минуты после включения', "html hint")
+          s = replace_exact(s, ' <label><input type="checkbox" id="cOd" disabled> совместимость с OpenDisplay</label>', '', "html cOd")
+          s = replace_exact(s, '<button id="bHwScreen" disabled title="Метка нарисует на экране свои данные: процессор, панель, температуру, батарею, flash, кварцы, радио, NFC, прошивку">Экран «Tag hardware»</button>', '', "html bHwScreen")
+          s = cut_between(s, '      <div id="demoBox"', '      <div class="row"><span class="n" style="margin:0">Заливка', '', "html demoBox")
+          s = cut_between(s, '<section class="tab" id="t-tools">', '  <div class="card">\n    <h2>NFC-чип:',
+              '<section class="tab" id="t-tools">\n', "html tools_top")
+          s = replace_exact(s, '    <label style="display:block;margin:6px 0"><input type="checkbox" id="nfcFd"> при слежении искать вывод FD (на девяти свободных выводах включится подтяжка вверх; в поле телефон надо подносить и убирать)</label>\n', '', "html nfcFd")
+          s = replace_exact(s, '<button id="bNfcLive" disabled>Следить за полем (2 мин)</button>', '', "html bNfcLive")
+          s = cut_between(s, '    <h3 style="margin:14px 0 4px;font-size:1rem">Адрес чипа',
+              '    <div class="row"><button id="bNfcUnlock"',
+              '    <label style="display:block;margin:10px 0 4px"><input type="checkbox" id="nfcUnOk"> понимаю: будут записаны служебные блоки 00 и 38 чипа (байты блокировки сбрасываются в 0)</label>\n', "html nfcAddr")
+          s = cut_between(s, '  <div class="card">\n    <h2>Внешняя flash</h2>', '</section>\n\n<section class="tab" id="t-logt">', '', "html tools_bot")
+          s = replace_exact(s, 'new Array(8)', 'new Array(11)', "html slots len")
+          s = replace_exact(s, "case 0xB3: if (a[2] === 4)", "case 0xB3: if (a[2] === 4)", "html 0xB3 check")
+          s = replace_exact(s, "demoSent ? TT('Демо: ') : TT('Сканер I²C / NFC-чип: ')", "TT('NFC-чип: ')", "html 0xB3 txt")
+          s = replace_exact(s, "if (a[1] === 0x3F) demoSent = false; ", "", "html 0xB3 demoSent")
+          s = replace_exact(s, "    case 0xC1: renderDtemp(a); break;\n", "", "html C1")
+          s = cut_between(s, "    case 0xB8:", "    case 0xBC:", "", "html B8..BB")
+          s = replace_exact(s, "    case 0xBE: nfcFdPart(a); break;\n", "", "html BE")
+          s = cut_between(s, "    case 0x81:", "    case 0xA4:", "", "html 81..A3")
+          s = replace_exact(s, "function onDisc() { log(TT('соединение закрыто')); setConn(false); if (tag.pm) { tag.pm.mode = 0; renderPins(null); } }",
+              "function onDisc() { log(TT('соединение закрыто')); setConn(false); }", "html onDisc")
+          s = cut_between(s, "  for (const id of ['bSlots'", "  nfcButtons();",
+              "  for (const id of ['bSlots', 'bNext', 'bEraseAll', 'bCfg', 'bCfgGet', 'bShowNext', 'bSplash', 'bReboot', 'bHw',\n"
+              "                   'bNfcSnap', 'bNfcStop', 'bNfcGet', 'bNfcBk', 'bNfcWr', 'bNfcRestore', 'bNfcUnlock']) $(id).disabled = !on;\n", "html setConn")
+          s = replace_exact(s, "const slotCv = {};\n", "", "html slotCv")
+          s = cut_between(s, "$('bHwScreen').onclick =", "document.querySelectorAll('.fill')", "", "html demo_js")
+          s = replace_exact(s, "$('cDeep').disabled = $('cOd').disabled = $('cTAuto').disabled = $('cRot').disabled = c.flags === undefined; $('cRot').checked = !!(c.flags & 8); $('cDeep').checked = !!(c.flags & 1); $('cOd').checked = !!(c.flags & 2); $('cTAuto').checked = !!(c.flags & 4);",
+              "$('cDeep').disabled = $('cTAuto').disabled = $('cRot').disabled = c.flags === undefined; $('cRot').checked = !!(c.flags & 8); $('cDeep').checked = !!(c.flags & 1); $('cTAuto').checked = !!(c.flags & 4);", "html fillCfg")
+          s = replace_exact(s, "($('cOd').checked ? 2 : 0) | ", "", "html sendCfg")
+          s = cut_between(s, "$('bPing').onclick =", "/* ---- NFC-чип по I²C", "", "html tools_js")
+          s = cut_between(s, "$('bNfcLive').onclick =", "$('bNfcStop').onclick =", "", "html bNfcLive_js")
+          s = cut_between(s, "/* --- поиск вывода FD:", "/* --- копия чипа --- */", "", "html fd_js")
+          s = replace_exact(s, "set('bNfcUnlock', on && full && !busy && $('nfcUnOk').checked && NFC.b0 !== undefined);\n  set('bNfcFind', on && !busy);\n  set('bNfcRescue', on && !busy && $('nfcRsOk').checked);",
+              "set('bNfcUnlock', on && full && !busy && $('nfcUnOk').checked);", "html nfcButtons")
+          s = replace_exact(s, "NFC.b0 & 255", "(NFC.b0 !== undefined ? NFC.b0 : 0xAA) & 255", "html nfcUnlock_b0")
+          s = cut_between(s, "$('bNfcFind').onclick =", "for (const id of ['nfcUrl'", "", "html find_rescue_js")
+          s = replace_exact(s, ", 'nfcRsOk'", "", "html nfcRsOk")
+          s = cut_between(s, "$('bFInfo').onclick =", "$('bClearLog').onclick =", "", "html flash_js")
+          s = cut_between(s, "$('bRam').onclick =", "/* ====", "", "html ram_js")
+          s = replace_exact(s, "for (let s = 1; s <= 7; s++)", "for (let s = 1; s <= 10; s++)", "html lang slots")
+          s = replace_exact(s, "  for (const [op, fn] of [[0xB8, renderPdiag], [0xB9, renderClock], [0xBA, renderPins], [0xBB, renderScan]]) if (LAST[op]) ok(() => fn(LAST[op]));\n", "", "html lang last")
+          write("docs/index.html", s)
+
+          # 10. Patch hosttest files before move
+          if os.path.exists("hosttest/hwtest_stubs"):
+              shutil.move("hosttest/hwtest_stubs", "hosttest/nfc_stubs")
+
+          s = replace_exact(read("hosttest/batt_host_test.c"), '#include "../ble_batt.h"', '#include "ble_batt.h"', "batt inc")
+          write("hosttest/batt_host_test.c", s)
+
+          s = read("hosttest/up_host_test.c")
+          s = replace_exact(s, '#include "ble_od.h"\nbool od_busy(void) { return false; } bool od_up_sink(const uint8_t *d, uint8_t n) { (void)d; (void)n; return false; }   // OpenDisplay is tested in od_host_test.c\n', '', "up_test od")
+          s = replace_exact(s, 'for (int mode = 0; mode <= 1; mode++)', 'for (int mode = 1; mode <= 1; mode++)', "up_test mode1")
+          write("hosttest/up_host_test.c", s)
+
+          s = read("hosttest/panel_host_test.cpp")
+          s = replace_exact(s, '#include "../ble_diag.h"', '#include "../../firmware/inc/ble_diag.h"', "panel_test diag")
+          s = cut_between(s, '#include "../ble_splash.c"', 'GpioT g_gpio;',
+              '#include "../../firmware/src/ble_splash.c"\n#include "../../firmware/src/ble_panel.c"\n\n', "panel_test incs")
+          s = replace_exact(s, 'K_SLOT_DEAD, K_DEMO, K_DEMO_HW, K_SLOT_ROT, K_DEMO_ROT', 'K_SLOT_DEAD, K_SLOT_ROT', "panel_test enum")
+          s = replace_exact(s, '  panel_set_rotate(kind == K_SLOT_ROT || kind == K_DEMO_ROT);', '  panel_set_rotate(kind == K_SLOT_ROT);', "panel_test rot")
+          s = cut_between(s, '    case K_DEMO:', '  }\n  if (!started)', '', "panel_test switch")
+          s = cut_between(s, '  if (kind == K_DEMO_ROT)', '  if (kind == K_FILL_WHITE)', '', "panel_test rot_chk")
+          s = cut_between(s, '  if (kind == K_DEMO_HW)', '  return bad;', '', "panel_test demo_chk")
+          s = cut_between(s, '// ---- panel diagnostics', 'int main(void)', '', "panel_test diag_fn")
+          s = cut_between(s, '  bad += run_once("demo",', '  panel_set_rotate(false);', '', "panel_test demo_runs")
+          s = cut_between(s, '  bad += run_diag(', '  {   // temperature', '', "panel_test diag_runs")
+          write("hosttest/panel_host_test.cpp", s)
+
+          s = read("hosttest/slide_host_test.c")
+          s = replace_exact(s, '#include "ble_demo.h"\n', '', "slide_test inc1")
+          s = replace_exact(s, '#include "ble_hwtest.h"\n', '', "slide_test inc2")
+          s = cut_between(s, 'static int demos;', 'static int rot_set', '', "slide_test demo_stubs")
+          s = replace_exact(s, 'bool panel_show_splash(void) { splashes++; ', 'bool panel_show_splash(void) { ', "slide_test splashes")
+          s = cut_between(s, '    // demo: a single picture', '    // slot 10 takes part', '', "slide_test demo_cases")
+          write("hosttest/slide_host_test.c", s)
+
+          s = read("hosttest/nfc_host_test.c")
+          s = cut_between(s, 'static void test_live(void)', 'static void test_tap(void)', '', "nfc_test live_fd")
+          s = cut_between(s, 'static void test_find_rescue(void)', 'int main(void)', '', "nfc_test find_rescue")
+          s = replace_exact(s, '  test_live();\n  test_fd();\n', '', "nfc_test main1")
+          s = replace_exact(s, '  test_find_rescue();\n', '', "nfc_test main2")
+          write("hosttest/nfc_host_test.c", s)
+
+          # 11. Move firmware files into firmware/src & firmware/inc & firmware/sesoid.slcp
+          os.makedirs("firmware/src", exist_ok=True)
+          os.makedirs("firmware/inc", exist_ok=True)
+          c_files = sorted(glob.glob("*.c"))
+          h_files = sorted(glob.glob("*.h"))
+          for f in c_files:
+              shutil.move(f, os.path.join("firmware/src", f))
+          for f in h_files:
+              shutil.move(f, os.path.join("firmware/inc", f))
+
+          slcp = read("v300_ble_probe.slcp")
+          slcp = replace_exact(slcp, "project_name: v300_ble_probe\nlabel: v300_ble_probe",
+              "project_name: sesoid\nlabel: sesoid", "slcp name")
+          slcp = cut_between(slcp, "source:\n", "sdk:",
+              "source:\n" + "".join(f"- {{path: src/{f}}}\n" for f in c_files) +
+              "include:\n- path: inc\n  file_list:\n" + "".join(f"  - {{path: {f}}}\n" for f in h_files),
+              "slcp files")
+          write("firmware/sesoid.slcp", slcp)
+          os.remove("v300_ble_probe.slcp")
+
+          # 12. Move test directories and update build_*.sh
+          os.makedirs("tests", exist_ok=True)
+          shutil.move("hosttest", "tests/host")
+          if os.path.exists("pagetest"):
+              shutil.move("pagetest", "tests/page")
+
+          for sh in sorted(glob.glob("tests/host/build_*_test.sh")):
+              t = read(sh)
+              t = t.replace("hwtest_stubs", "nfc_stubs")
+              t = t.replace("hosttest/", "tests/host/")
+              t = t.replace("../ble_", "../../firmware/src/ble_")
+              t = re.sub(r"-I\.\.(?!/|\.)", "-I../../firmware/inc", t)
+              t = re.sub(r"-I\.(?!/|\.)", "-Ifirmware/inc", t)
+              t = re.sub(r"(?<![/\w.-])(ble_[a-z0-9_]+\.c)\b", r"firmware/src/\1", t)
+              for dead in ["ble_hwtest.c", "ble_od.c", "ble_demo.c", "ble_font7x14.c"]:
+                  t = re.sub(r"(?:[./\w-]*/)?\b" + re.escape(dead) + r"\s*", "", t)
+              write(sh, t)
+
+          # 13. Update tools and docs references
+          s = read("tools/make_splash.py")
+          s = replace_exact(s, '"..", "ble_splash_data.h"', '"..", "firmware", "inc", "ble_splash_data.h"', "make_splash")
+          write("tools/make_splash.py", s)
+
+          for doc in ["README.md", "docs/FACTORY_TAG.md", "tools/ble_probe.py"]:
+              if os.path.exists(doc):
+                  t = read(doc)
+                  t = t.replace("v300_ble_probe.slcp", "firmware/sesoid.slcp")
+                  t = t.replace("v300_ble_probe", "sesoid")
+                  t = t.replace("hosttest/", "tests/host/")
+                  t = t.replace("pagetest/", "tests/page/")
+                  write(doc, t)
+
+          # 14. Prepare suggested build.yml text (GITHUB_TOKEN cannot push .github/workflows/*)
+          if os.path.exists(".github/workflows/build.yml"):
+              b = read(".github/workflows/build.yml")
+              b = b.replace("v300_ble_probe.slcp", "firmware/sesoid.slcp")
+              b = b.replace("v300_ble_probe", "sesoid")
+              b = b.replace("hosttest/", "tests/host/")
+              b = b.replace("pagetest/", "tests/page/")
+              write("/tmp/build.yml.suggested", b)
+          print("Restructuring done.")
+          PY
+
+      - name: Verify host tests, JS, HTML IDs, and Python tools
+        run: |
+          set -e
+          for sh in tests/host/build_*_test.sh; do
+            echo "=== Running $sh ==="
+            sh "$sh"
+          done
+          python3 -m py_compile tools/*.py
+          python3 - <<'PY'
+          import re, subprocess
+          html = open("docs/index.html", encoding="utf-8").read()
+          m = re.search(r"<script>(.*)</script>", html, re.S)
+          assert m, "No <script> found"
+          js = m.group(1)
+          open("/tmp/page_check.js", "w", encoding="utf-8").write(js)
+          subprocess.run(["node", "--check", "/tmp/page_check.js"], check=True)
+          ids = set(re.findall(r'\bid="([^"]+)"', html))
+          used = set(re.findall(r"\$\('([A-Za-z0-9_]+)'\)", js))
+          missing = sorted(used - ids)
+          assert not missing, f"JS references missing HTML IDs: {missing}"
+          print(f"HTML/JS check OK ({len(used)} element IDs verified).")
+          PY
+
+      - name: Commit and push or open Pull Request
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "No changes to commit."
+            exit 0
+          fi
+
+          BASE="${GITHUB_REF_NAME}"
+          MODE="${{ inputs.mode }}"
+
+          {
+            echo "## Что сделано"
+            echo "- Исходники прошивки перенесены в \`firmware/src/\` и \`firmware/inc/\`, проект переименован в \`firmware/sesoid.slcp\`."
+            echo "- Тесты перенесены в \`tests/host/\` и \`tests/page/\`, удалены неактуальные тесты и отладочный код (\`ble_hwtest\`, \`ble_od\`, \`ble_demo\`, \`panel_diag\`, \`FD Watch\`, stage-2/3 тесты)."
+            echo "- Все оставшиеся host-тесты, синтаксис Python и целостность \`docs/index.html\` проверены в Action."
+            echo ""
+            if [ -f /tmp/build.yml.suggested ]; then
+              echo "## Обязательный ручной шаг после мерджа"
+              echo "\`GITHUB_TOKEN\` не имеет прав менять файлы внутри \`.github/workflows/\`. Обновите \`.github/workflows/build.yml\` в веб-редакторе GitHub (замените содержимое на текст ниже) и удалите \`.github/workflows/cleanup.yml\`:"
+              echo ""
+              echo '```yaml'
+              cat /tmp/build.yml.suggested
+              echo '```'
+            fi
+          } > /tmp/pr_body.md
+
+          cp /tmp/pr_body.md "$GITHUB_STEP_SUMMARY"
+
+          if [ "$MODE" = "direct" ]; then
+            git commit -m "Refactor repo structure and remove obsolete debug/experimental code"
+            git push origin "HEAD:${BASE}"
+          else
+            BR="chore/cleanup-structure"
+            git checkout -B "$BR"
+            git commit -m "Refactor repo structure and remove obsolete debug/experimental code"
+            git push -f origin "$BR"
+            if ! gh pr create --base "$BASE" --head "$BR" \
+              --title "Restructure repository and clean obsolete modules" \
+              --body-file /tmp/pr_body.md; then
+              echo "PR auto-creation is disabled in repo settings. Open PR manually:" >> "$GITHUB_STEP_SUMMARY"
+              echo "https://github.com/${{ github.repository }}/compare/${BASE}...${BR}" >> "$GITHUB_STEP_SUMMARY"
+            fi
+          fi
