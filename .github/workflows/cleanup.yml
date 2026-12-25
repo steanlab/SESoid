@@ -160,7 +160,14 @@ jobs:
               'up_busy() || fl_busy()', "ble_up.c 0x25")
           s = cut_between(s, '    case 0x20: case 0x21:', '    default:', '', "ble_up.c 0x20")
           s = replace_exact(s, '  if (flash_q_op && !flash_pending) {\n    flash_try_start();\n  }\n', '', "ble_up.c poll1")
-          s = cut_between(s, '  if (flash_pending && fl_done', '}\n', '', "ble_up.c poll2")
+          s = replace_exact(s,
+              '  if (flash_pending && fl_done && !fl_busy()) {\n'
+              '    fl_done = false;\n'
+              '    flash_pending = false;\n'
+              '    g_diag.fl_pages_ok += (fl_res.result == FLR_OK);\n'
+              '    g_diag.fl_pages_bad += (fl_res.result != FLR_OK);\n'
+              '    send_flash_result();\n'
+              '  }\n', '', "ble_up.c poll2")
           write("ble_up.c", s)
 
           # 5. Patch ble_panel.h & ble_panel.c
@@ -234,9 +241,13 @@ jobs:
           s = replace_exact(s, 'bool nfc_find_start(void) { return begin(NFC_M_FIND); }\n'
                                'bool nfc_rescue_start(void) { return begin(NFC_M_RESCUE); }\n', '', "ble_nfc.c fr_start")
           s = cut_between(s, 'bool nfc_live_start(uint32_t fd_mask)', '// ---- jobs:', '', "ble_nfc.c live_start")
-          s = cut_between(s, 'static bool probe(uint8_t a)', '// ---- tap mode', '', "ble_nfc.c jobs")
-          s = replace_exact(s, '  if (ns == NS_RUN && nf.mode == NFC_M_LIVE && (int32_t)(now - fd_next) >= 0) { fd_next = now + FD_SAMPLE_US; fd_sample(); }\n', '', "ble_nfc.c poll_fd")
-          s = cut_between(s, '        case NFC_M_FIND:', '      break;', '        default:           break;\n      }\n', "ble_nfc.c poll_sw")
+          s = cut_between(s, '// ---- find the chip at any 7-bit address', '// ---- tap mode', '', "ble_nfc.c jobs")
+          s = replace_exact(s, '  if (ns == NS_RUN && nf.mode == NFC_M_LIVE && fd.n && (int32_t)(now - fd_next) >= 0) { fd_next = now + FD_SAMPLE_US; fd_sample(); }\n', '', "ble_nfc.c poll_fd")
+          s = replace_exact(s,
+              '        case NFC_M_FIND:   nf_next = now + PACE_US; job_find(); break;\n'
+              '        case NFC_M_RESCUE: nf_next = now + PACE_US; job_rescue(); break;\n'
+              '        default:           nf_next = now + live_period(); job_live(now); break;\n',
+              '        default:           break;\n', "ble_nfc.c poll_sw")
           write("ble_nfc.c", s)
 
           # 8. Patch ble_ctl.c
@@ -297,7 +308,9 @@ jobs:
 
           # 9. Patch docs/index.html
           s = read("docs/index.html")
-          s = replace_exact(s, '2 минуты после включения', '3 минуты после включения', "html hint")
+          assert s.count('2 минуты после включения') == 2, "Expected 2 occurrences of 2 минуты"
+          s = s.replace('2 минуты после включения', '3 минуты после включения')
+          s = replace_exact(s, '2 minutes after power-up', '3 minutes after power-up', "html hint en")
           s = replace_exact(s, ' <label><input type="checkbox" id="cOd" disabled> совместимость с OpenDisplay</label>', '', "html cOd")
           s = replace_exact(s, '<button id="bHwScreen" disabled title="Метка нарисует на экране свои данные: процессор, панель, температуру, батарею, flash, кварцы, радио, NFC, прошивку">Экран «Tag hardware»</button>', '', "html bHwScreen")
           s = cut_between(s, '      <div id="demoBox"', '      <div class="row"><span class="n" style="margin:0">Заливка', '', "html demoBox")
@@ -310,13 +323,17 @@ jobs:
               '    <label style="display:block;margin:10px 0 4px"><input type="checkbox" id="nfcUnOk"> понимаю: будут записаны служебные блоки 00 и 38 чипа (байты блокировки сбрасываются в 0)</label>\n', "html nfcAddr")
           s = cut_between(s, '  <div class="card">\n    <h2>Внешняя flash</h2>', '</section>\n\n<section class="tab" id="t-logt">', '', "html tools_bot")
           s = replace_exact(s, 'new Array(8)', 'new Array(11)', "html slots len")
-          s = replace_exact(s, "case 0xB3: if (a[2] === 4)", "case 0xB3: if (a[2] === 4)", "html 0xB3 check")
+          s = replace_exact(s,
+              "      if (a[1] === 0x3F && a[2] !== 0) { $('scOut').textContent = TT('метка не приняла команду сканера: нужно от 2 до 6 свободных выводов (при подаче питания 2–4 вывода сканирования и хотя бы один отдельный вывод питания) и прошивка 1.5 или новее.'); toast(TT('Сканер I²C: метка отклонила команду')); break; }\n"
+              "      if (a[1] === 0x3E && a[2] !== 0) { tag.pmAck = true; $('pmStat').textContent = TT('метка отклонила команду монитора (код ') + a[2] + TT('). Для выбора выводов нужна прошивка 1.2.'); toast(TT('Монитор выводов: метка отклонила команду')); break; }\n",
+              '', "html 0xB3 sc/pm")
           s = replace_exact(s, "demoSent ? TT('Демо: ') : TT('Сканер I²C / NFC-чип: ')", "TT('NFC-чип: ')", "html 0xB3 txt")
           s = replace_exact(s, "if (a[1] === 0x3F) demoSent = false; ", "", "html 0xB3 demoSent")
           s = replace_exact(s, "    case 0xC1: renderDtemp(a); break;\n", "", "html C1")
           s = cut_between(s, "    case 0xB8:", "    case 0xBC:", "", "html B8..BB")
           s = replace_exact(s, "    case 0xBE: nfcFdPart(a); break;\n", "", "html BE")
-          s = cut_between(s, "    case 0x81:", "    case 0xA4:", "", "html 81..A3")
+          s = cut_between(s, "    case 0x81:", "    case 0xA5:", "", "html 81..A2")
+          s = replace_exact(s, "    case 0xA3: if (!busy) log(TT('чтение: результат ') + a[1] + TT(', байт не равных FF: ') + (a.length >= 6 ? u32(a, 2) : '-')); break;\n", "", "html A3")
           s = replace_exact(s, "function onDisc() { log(TT('соединение закрыто')); setConn(false); if (tag.pm) { tag.pm.mode = 0; renderPins(null); } }",
               "function onDisc() { log(TT('соединение закрыто')); setConn(false); }", "html onDisc")
           s = cut_between(s, "  for (const id of ['bSlots'", "  nfcButtons();",
@@ -336,7 +353,7 @@ jobs:
           s = cut_between(s, "$('bNfcFind').onclick =", "for (const id of ['nfcUrl'", "", "html find_rescue_js")
           s = replace_exact(s, ", 'nfcRsOk'", "", "html nfcRsOk")
           s = cut_between(s, "$('bFInfo').onclick =", "$('bClearLog').onclick =", "", "html flash_js")
-          s = cut_between(s, "$('bRam').onclick =", "/* ====", "", "html ram_js")
+          s = cut_between(s, "$('bRam').onclick =", "/* ===================================================================================================================\n   ЗАПУСК", "", "html ram_js")
           s = replace_exact(s, "for (let s = 1; s <= 7; s++)", "for (let s = 1; s <= 10; s++)", "html lang slots")
           s = replace_exact(s, "  for (const [op, fn] of [[0xB8, renderPdiag], [0xB9, renderClock], [0xBA, renderPins], [0xBB, renderScan]]) if (LAST[op]) ok(() => fn(LAST[op]));\n", "", "html lang last")
           write("docs/index.html", s)
@@ -363,14 +380,19 @@ jobs:
           s = cut_between(s, '  if (kind == K_DEMO_ROT)', '  if (kind == K_FILL_WHITE)', '', "panel_test rot_chk")
           s = cut_between(s, '  if (kind == K_DEMO_HW)', '  return bad;', '', "panel_test demo_chk")
           s = cut_between(s, '// ---- panel diagnostics', 'int main(void)', '', "panel_test diag_fn")
-          s = cut_between(s, '  bad += run_once("demo",', '  panel_set_rotate(false);', '', "panel_test demo_runs")
+          s = replace_exact(s, '  bad += run_once("demo", false, 0, K_DEMO);\n  bad += run_once("demo_hw", false, 0, K_DEMO_HW);\n', '', "panel_test demo_runs1")
+          s = replace_exact(s, '  bad += run_once("demo_rot", true, 5, K_DEMO_ROT);\n', '', "panel_test demo_runs2")
           s = cut_between(s, '  bad += run_diag(', '  {   // temperature', '', "panel_test diag_runs")
           write("hosttest/panel_host_test.cpp", s)
 
           s = read("hosttest/slide_host_test.c")
           s = replace_exact(s, '#include "ble_demo.h"\n', '', "slide_test inc1")
           s = replace_exact(s, '#include "ble_hwtest.h"\n', '', "slide_test inc2")
-          s = cut_between(s, 'static int demos;', 'static int rot_set', '', "slide_test demo_stubs")
+          s = replace_exact(s,
+              'static int fills; static uint8_t last_fill; static int demos; static uint8_t last_demo;\n'
+              'bool panel_show_demo(uint8_t n) { pmodel(); if (pbusy || (n >= DEMO_COUNT && n != DEMO_PAT_HW)) return false;   /* same rule as ble_panel.c */ pbusy = true; panel_end_us = now_us + 30000000u; psrc = PSRC_DEMO; pshown = n; last_demo = n; demos++; return true; }\n',
+              'static int fills; static uint8_t last_fill;\n', "slide_test demo_fn")
+          s = cut_between(s, 'static char hw_l', 'bool panel_temp_sensor', '', "slide_test hw_clk")
           s = replace_exact(s, 'bool panel_show_splash(void) { splashes++; ', 'bool panel_show_splash(void) { ', "slide_test splashes")
           s = cut_between(s, '    // demo: a single picture', '    // slot 10 takes part', '', "slide_test demo_cases")
           write("hosttest/slide_host_test.c", s)
