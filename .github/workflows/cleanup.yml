@@ -240,7 +240,7 @@ jobs:
               '  ns = NS_PWRUP; step = 0; sub = 0; ackn = 0; nak_run = 0;\n  wretry = 0; wr_nak = 0xFF;\n', "ble_nfc.c begin")
           s = replace_exact(s, 'bool nfc_find_start(void) { return begin(NFC_M_FIND); }\n'
                                'bool nfc_rescue_start(void) { return begin(NFC_M_RESCUE); }\n', '', "ble_nfc.c fr_start")
-          s = cut_between(s, 'bool nfc_live_start(uint32_t fd_mask)', '// ---- jobs:', '', "ble_nfc.c live_start")
+          s = cut_between(s, 'bool nfc_live_start(uint32_t fd_mask)', 'bool nfc_wbuf_set(', '', "ble_nfc.c live_start")
           s = cut_between(s, '// ---- find the chip at any 7-bit address', '// ---- tap mode', '', "ble_nfc.c jobs")
           s = replace_exact(s, '  if (ns == NS_RUN && nf.mode == NFC_M_LIVE && fd.n && (int32_t)(now - fd_next) >= 0) { fd_next = now + FD_SAMPLE_US; fd_sample(); }\n', '', "ble_nfc.c poll_fd")
           s = replace_exact(s,
@@ -471,13 +471,15 @@ jobs:
           print("Restructuring done.")
           PY
 
-      - name: Verify host tests, JS, HTML IDs, and Python tools
+      - name: Stage changes and verify host tests, JS, HTML IDs, and Python tools
         run: |
           set -e
+          git add -A
           for sh in tests/host/build_*_test.sh; do
             echo "=== Running $sh ==="
             sh "$sh"
           done
+          git clean -fd
           python3 -m py_compile tools/*.py
           python3 - <<'PY'
           import re, subprocess
@@ -500,7 +502,6 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A
           if git diff --cached --quiet; then
             echo "No changes to commit."
             exit 0
