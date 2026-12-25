@@ -308,9 +308,10 @@ jobs:
 
           # 9. Patch docs/index.html
           s = read("docs/index.html")
-          assert s.count('2 минуты после включения') == 2, "Expected 2 occurrences of 2 минуты"
+          assert s.count('2 минуты после включения') >= 2, "Expected 2 минуты после включения"
+          assert s.count('2 minutes after power-up') >= 2, "Expected 2 minutes after power-up"
           s = s.replace('2 минуты после включения', '3 минуты после включения')
-          s = replace_exact(s, '2 minutes after power-up', '3 minutes after power-up', "html hint en")
+          s = s.replace('2 minutes after power-up', '3 minutes after power-up')
           s = replace_exact(s, ' <label><input type="checkbox" id="cOd" disabled> совместимость с OpenDisplay</label>', '', "html cOd")
           s = replace_exact(s, '<button id="bHwScreen" disabled title="Метка нарисует на экране свои данные: процессор, панель, температуру, батарею, flash, кварцы, радио, NFC, прошивку">Экран «Tag hardware»</button>', '', "html bHwScreen")
           s = cut_between(s, '      <div id="demoBox"', '      <div class="row"><span class="n" style="margin:0">Заливка', '', "html demoBox")
@@ -353,7 +354,7 @@ jobs:
           s = cut_between(s, "$('bNfcFind').onclick =", "for (const id of ['nfcUrl'", "", "html find_rescue_js")
           s = replace_exact(s, ", 'nfcRsOk'", "", "html nfcRsOk")
           s = cut_between(s, "$('bFInfo').onclick =", "$('bClearLog').onclick =", "", "html flash_js")
-          s = cut_between(s, "$('bRam').onclick =", "/* ===================================================================================================================\n   ЗАПУСК", "", "html ram_js")
+          s = cut_between(s, "$('bRam').onclick =", "$('tabs').addEventListener", "", "html ram_js")
           s = replace_exact(s, "for (let s = 1; s <= 7; s++)", "for (let s = 1; s <= 10; s++)", "html lang slots")
           s = replace_exact(s, "  for (const [op, fn] of [[0xB8, renderPdiag], [0xB9, renderClock], [0xBA, renderPins], [0xBB, renderScan]]) if (LAST[op]) ok(() => fn(LAST[op]));\n", "", "html lang last")
           write("docs/index.html", s)
