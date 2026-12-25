@@ -383,7 +383,10 @@ jobs:
           s = cut_between(s, '// ---- panel diagnostics', 'int main(void)', '', "panel_test diag_fn")
           s = replace_exact(s, '  bad += run_once("demo", false, 0, K_DEMO);\n  bad += run_once("demo_hw", false, 0, K_DEMO_HW);\n', '', "panel_test demo_runs1")
           s = replace_exact(s, '  bad += run_once("demo_rot", true, 5, K_DEMO_ROT);\n', '', "panel_test demo_runs2")
-          s = cut_between(s, '  bad += run_diag(', '  {   // temperature', '', "panel_test diag_runs")
+          s = replace_exact(s,
+              '  bad += run_diag("healthy", false, false);\n'
+              '  bad += run_diag("healthy_conn", true, false);\n'
+              '  bad += run_diag("dead", false, true);\n', '', "panel_test diag_runs")
           write("hosttest/panel_host_test.cpp", s)
 
           s = read("hosttest/slide_host_test.c")
@@ -434,13 +437,13 @@ jobs:
           for sh in sorted(glob.glob("tests/host/build_*_test.sh")):
               t = read(sh)
               t = t.replace("hwtest_stubs", "nfc_stubs")
-              t = t.replace("hosttest/", "tests/host/")
+              t = re.sub(r"\bhosttest\b", "tests/host", t)
               t = t.replace("../ble_", "../../firmware/src/ble_")
-              t = re.sub(r"-I\.\.(?!/|\.)", "-I../../firmware/inc", t)
+              t = re.sub(r'(-I[^\s"]*?)\.\.(?!/|\.)', r'\1../../firmware/inc', t)
               t = re.sub(r"-I\.(?!/|\.)", "-Ifirmware/inc", t)
               t = re.sub(r"(?<![/\w.-])(ble_[a-z0-9_]+\.c)\b", r"firmware/src/\1", t)
               for dead in ["ble_hwtest.c", "ble_od.c", "ble_demo.c", "ble_font7x14.c"]:
-                  t = re.sub(r"(?:[./\w-]*/)?\b" + re.escape(dead) + r"\s*", "", t)
+                  t = re.sub(r"[ \t]*(?:[./\w-]*/)?\b" + re.escape(dead) + r"\b", "", t)
               write(sh, t)
 
           # 13. Update tools and docs references
