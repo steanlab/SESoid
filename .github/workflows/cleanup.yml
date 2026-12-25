@@ -340,6 +340,21 @@ jobs:
           s = cut_between(s, "  for (const id of ['bSlots'", "  nfcButtons();",
               "  for (const id of ['bSlots', 'bNext', 'bEraseAll', 'bCfg', 'bCfgGet', 'bShowNext', 'bSplash', 'bReboot', 'bHw',\n"
               "                   'bNfcSnap', 'bNfcStop', 'bNfcGet', 'bNfcBk', 'bNfcWr', 'bNfcRestore', 'bNfcUnlock']) $(id).disabled = !on;\n", "html setConn")
+          s = replace_exact(s,
+              "function fillSelects() {\n"
+              "  const up = $('upSlot'), v = $('vSlot'); up.textContent = ''; v.textContent = '';\n"
+              "  for (let s = 1; s <= 10; s++) { up.add(new Option(TT('слот ') + s, s)); v.add(new Option(s, s)); }\n"
+              "  up.value = String(lsGet('gs.slot', 1));\n"
+              "  up.onchange = () => lsSet('gs.slot', +up.value);\n"
+              "  for (let i = 0; i < 7; i++) $('sec').add(new Option(i + '  (0x' + (0x78000 + i * 4096).toString(16).padStart(5, '0') + ')', i));\n"
+              "  $('sec').value = 6;\n"
+              "}\n",
+              "function fillSelects() {\n"
+              "  const up = $('upSlot'); up.textContent = '';\n"
+              "  for (let s = 1; s <= 10; s++) up.add(new Option(TT('слот ') + s, s));\n"
+              "  up.value = String(lsGet('gs.slot', 1));\n"
+              "  up.onchange = () => lsSet('gs.slot', +up.value);\n"
+              "}\n", "html fillSelects")
           s = replace_exact(s, "const slotCv = {};\n", "", "html slotCv")
           s = cut_between(s, "$('bHwScreen').onclick =", "document.querySelectorAll('.fill')", "", "html demo_js")
           s = replace_exact(s, "$('cDeep').disabled = $('cOd').disabled = $('cTAuto').disabled = $('cRot').disabled = c.flags === undefined; $('cRot').checked = !!(c.flags & 8); $('cDeep').checked = !!(c.flags & 1); $('cOd').checked = !!(c.flags & 2); $('cTAuto').checked = !!(c.flags & 4);",
