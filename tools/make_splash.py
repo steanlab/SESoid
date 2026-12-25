@@ -117,7 +117,7 @@ ap.add_argument("--preview", default=None)
 ap.add_argument("--style", default="split", choices=["chamfer", "slit", "round", "tron", "wide", "pixel", "glitch", "slant", "split"])
 ap.add_argument("--gecko", default="none", choices=["none", "line", "inside", "both"])
 ap.add_argument("--etch", action="store_true", help="solid letters with the gecko etched out of them")
-ap.add_argument("--out", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "ble_splash_data.h"))
+ap.add_argument("--out", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "firmware", "inc", "ble_splash_data.h"))
 a = ap.parse_args()
 
 MARGIN = 20
