@@ -30,7 +30,7 @@ Then power the tag off for 5 s and on again and run step 1: it must say `debug l
 ## 3. Flash
 
 ```
-python tools/ble_probe.py --pack ./SiliconLabs.GeckoPlatform_EFR32FG22_DFP.2025.12.1.pack --flash sesoid.bin --watch
+python tools/ble_probe.py --pack ./SiliconLabs.GeckoPlatform_EFR32FG22_DFP.2025.12.1.pack --flash sesoid_full.bin --watch
 ```
 
 The image goes to address 0 (there is no bootloader). From now on the tag is controlled from the page.

@@ -1,0 +1,23 @@
+project_name: sesoid_boot
+label: sesoid_boot
+description: Fail-safe A/B swap OTA bootloader for SESoid (EFR32FG22)
+quality: development
+source:
+- {path: main.c}
+include:
+- path: ../firmware/inc
+  file_list:
+  - {path: ota_meta.h}
+sdk: {id: gecko_sdk, version: 4.4.1}
+toolchain_settings:
+- {value: size, option: optimize}
+component:
+- {id: EFR32FG22C121F256GM40}
+- {id: emlib_msc}
+- {id: emlib_cmu}
+- {id: emlib_wdog}
+template_contribution:
+- {name: memory_ram_start, priority: 0, value: 536870912}
+- {name: memory_ram_size, priority: 0, value: 32768}
+- {name: memory_flash_start, priority: 0, value: 0}
+- {name: memory_flash_size, priority: 0, value: 16384}

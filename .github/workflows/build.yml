@@ -10,13 +10,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Locate the project
-        run: |
-          f=$(find . -name sesoid.slcp -not -path './.git/*' | head -1)
-          test -n "$f" || { echo "sesoid.slcp not found in the repository"; exit 1; }
-          echo "PROJ=$(dirname "$f")" >> "$GITHUB_ENV"
-          echo "project folder: $(dirname "$f")"
-
       - name: Run host tests
         run: |
           set -e
@@ -26,8 +19,6 @@ jobs:
           done
           rm -f panel_cmds_*.log panel_image_*.bin
 
-      # The builder image brings slc and the ARM compiler but no SDK. Clone the Gecko SDK without LFS files, then fetch
-      # only the one LFS file we need (a full LFS download of the SDK fails with "failed to fetch some objects").
       - name: Gecko SDK 4.4.1
         run: |
           GIT_LFS_SKIP_SMUDGE=1 git clone --depth 1 -b v4.4.1 https://github.com/SiliconLabs/gecko_sdk.git gecko_sdk
@@ -41,12 +32,10 @@ jobs:
 
       - name: Write the build script
         run: |
-          cat > "$PROJ/ci_build.sh" <<'EOS'
+          cat > firmware/ci_build.sh <<'EOS'
           #!/bin/bash
           set -e
 
-          echo "=== environment ==="
-          uname -a
           if ! command -v slc >/dev/null; then
             f=$(find / -xdev \( -name slc -o -name slc-cli \) -type f -perm -u+x 2>/dev/null | head -1)
             test -n "$f" && export PATH="$PATH:$(dirname "$f")"
@@ -55,113 +44,99 @@ jobs:
             f=$(find / -xdev -name arm-none-eabi-gcc -type f 2>/dev/null | head -1)
             test -n "$f" && export PATH="$PATH:$(dirname "$f")"
           fi
-          command -v slc || { echo "slc not found"; exit 1; }
-          command -v arm-none-eabi-gcc || { echo "arm-none-eabi-gcc not found"; exit 1; }
-          arm-none-eabi-gcc --version | head -1
-
-          CLONED_SDK=/gecko_sdk
-          RAILREL=platform/radio/rail_lib/autogen/librail_release/librail_efr32xg22_gcc_release.a
-          test -f "$CLONED_SDK/gecko_sdk.slcs" || { echo "no cloned Gecko SDK in $CLONED_SDK"; exit 1; }
-          cloned_sz=$(stat -c %s "$CLONED_SDK/$RAILREL")
-          echo "cloned SDK: $(grep -m1 sdk_version "$CLONED_SDK/gecko_sdk.slcs"), RAIL library $cloned_sz bytes"
-          test "$cloned_sz" -gt 100000 || { echo "RAIL library is a Git LFS pointer, not the real file"; exit 1; }
-
-          CANDS="$CLONED_SDK/gecko_sdk.slcs $(find /opt -maxdepth 5 -name simplicity_sdk.slcs 2>/dev/null)"
-          mkdir -p /tmp/h
-          gen_ok=0
-          for SLCS in $CANDS; do
-            GSDK_PATH=$(dirname "$SLCS")
-            SDKID=$(basename "$SLCS" .slcs)
-            SDKVER=$(grep -m1 sdk_version "$SLCS" | sed 's/[^0-9.]//g')
-            echo "=== candidate SDK: $GSDK_PATH (id $SDKID, version $SDKVER) ==="
-            sz=$(stat -c %s "$GSDK_PATH/$RAILREL" 2>/dev/null || echo 0)
-            sed -i "s/^sdk: .*/sdk: {id: $SDKID, version: $SDKVER}/" sesoid.slcp
-            slc configuration --sdk="$GSDK_PATH" 2>&1 | tail -1 || true
-            slc signature trust --sdk "$GSDK_PATH" 2>&1 | tail -1 || true
-            slc configuration --gcc-toolchain="$(dirname "$(dirname "$(command -v arm-none-eabi-gcc)")")/" 2>&1 | tail -1 || true
-            rm -rf ./out
-            tag=$(echo "$GSDK_PATH" | tr '/' '_')
-            PYHOME=/opt/silabs/python
-            for variant in toolpath toolpath_all plain pylib; do
-              TP=""
-              case $variant in
-                toolpath)     VENV="X=1"; TP="--tool-path=/opt/silabs/python" ;;
-                toolpath_all) VENV="X=1"; TP="--tool-path=/opt/silabs/python,/opt/silabs/zap,/opt/silabs/slc-cli" ;;
-                plain)        VENV="X=1" ;;
-                pylib)        VENV="LD_LIBRARY_PATH=$PYHOME/lib:$LD_LIBRARY_PATH PYTHONHOME=$PYHOME" ;;
-              esac
-              rm -rf ./out
-              echo "--- variant $variant $TP"
-              if env HOME=/tmp/h $VENV slc generate $TP -s "$GSDK_PATH" -p sesoid.slcp -o makefile -d ./out -cp > "gen${tag}_$variant.log" 2>&1; then
-                tail -5 "gen${tag}_$variant.log"; gen_ok=1; break
-              else
-                grep -v "^  " "gen${tag}_$variant.log" | grep -v "Potential jar issue" | head -8 | cut -c1-300
-              fi
-            done
-            [ $gen_ok = 1 ] && break
-          done
-          [ $gen_ok = 1 ] || { echo "slc generate failed with every SDK"; exit 1; }
+          command -v slc >/dev/null && command -v arm-none-eabi-gcc >/dev/null
           if ! command -v make >/dev/null; then
             (apt-get update -qq && apt-get install -y -qq make) 2>&1 | tail -3 || true
           fi
-          command -v make || { echo "no make available"; exit 1; }
-          cd out
+          command -v make >/dev/null
 
-          sed -i 's/C_DEFS   =/C_DEFS ?=/' sesoid.Makefile
           GCCBIN=$(dirname "$(command -v arm-none-eabi-gcc)")
           GCCDIR=$(dirname "$GCCBIN")
           for t in "$GCCBIN"/arm-none-eabi-*; do ln -sf "$t" "/bin/$(basename "$t")" 2>/dev/null || true; done
           export ARM_GCC_DIR="$GCCDIR"
-          make -f sesoid.Makefile -j8 ARM_GCC_DIR="$GCCDIR" ARM_GCC_DIR_LINUX="$GCCDIR"
 
-          cd ..
-          arm-none-eabi-objcopy -O binary out/build/debug/sesoid.out sesoid.bin
-          cp out/build/debug/sesoid.out sesoid.elf
+          GSDK_PATH=/gecko_sdk
+          SDKVER=$(grep -m1 sdk_version "$GSDK_PATH/gecko_sdk.slcs" | sed 's/[^0-9.]//g')
+          slc configuration --sdk="$GSDK_PATH" 2>&1 | tail -1 || true
+          slc signature trust --sdk "$GSDK_PATH" 2>&1 | tail -1 || true
+          slc configuration --gcc-toolchain="$GCCDIR/" 2>&1 | tail -1 || true
+
+          build_slcp() {
+            local dir="$1" name="$2"
+            cd "$dir"
+            sed -i "s/^sdk: .*/sdk: {id: gecko_sdk, version: $SDKVER}/" "${name}.slcp"
+            mkdir -p /tmp/h
+            local gen_ok=0
+            for tp in "--tool-path=/opt/silabs/python" "--tool-path=/opt/silabs/python,/opt/silabs/zap,/opt/silabs/slc-cli" ""; do
+              rm -rf ./out
+              if env HOME=/tmp/h slc generate $tp -s "$GSDK_PATH" -p "${name}.slcp" -o makefile -d ./out -cp > "gen_${name}.log" 2>&1; then
+                gen_ok=1; break
+              fi
+            done
+            [ $gen_ok = 1 ] || { cat "gen_${name}.log"; exit 1; }
+            cd out
+            sed -i 's/C_DEFS   =/C_DEFS ?=/' "${name}.Makefile"
+            make -f "${name}.Makefile" -j8 ARM_GCC_DIR="$GCCDIR" ARM_GCC_DIR_LINUX="$GCCDIR"
+            cd ..
+            arm-none-eabi-objcopy -O binary "out/build/debug/${name}.out" "${name}.bin"
+            cp "out/build/debug/${name}.out" "${name}.elf"
+          }
+
+          build_slcp /repo/bootloader sesoid_boot
+          build_slcp /repo/firmware sesoid
+
+          cd /repo/firmware
           {
-            echo "=== arm-none-eabi-size ==="
-            arm-none-eabi-size out/build/debug/sesoid.out
+            echo "=== boot size ==="
+            arm-none-eabi-size /repo/bootloader/sesoid_boot.elf
+            echo "=== app size ==="
+            arm-none-eabi-size sesoid.elf
             echo ""
-            echo "=== sections ==="
-            arm-none-eabi-size -A out/build/debug/sesoid.out
+            echo "=== app sections ==="
+            arm-none-eabi-size -A sesoid.elf
             echo ""
             echo "=== top 20 symbols ==="
-            arm-none-eabi-nm -S --size-sort -r out/build/debug/sesoid.out | head -20
+            arm-none-eabi-nm -S --size-sort -r sesoid.elf | head -20
           } | tee size.txt
-          ls -l sesoid.bin
-          EOS
-          chmod +x "$PROJ/ci_build.sh"
 
-      - name: Build the firmware
+          python3 - <<'PY'
+          boot = open("/repo/bootloader/sesoid_boot.bin", "rb").read()
+          app = open("/repo/firmware/sesoid.bin", "rb").read()
+          assert len(boot) <= 16384, f"Bootloader too large: {len(boot)} > 16384"
+          assert len(app) <= 114688, f"App too large for Slot A/B: {len(app)} > 114688"
+          full = boot + b"\xFF" * (0x6000 - len(boot)) + app
+          open("/repo/firmware/sesoid_full.bin", "wb").write(full)
+          print(f"sesoid_boot.bin: {len(boot)} B, sesoid.bin (OTA): {len(app)} B, sesoid_full.bin (SWD): {len(full)} B")
+          PY
+          EOS
+          chmod +x firmware/ci_build.sh
+
+      - name: Build bootloader and firmware
         run: |
           set -o pipefail
           docker run --rm --entrypoint bash \
-            -v "$PWD/$PROJ":/build -v "$PWD/gecko_sdk":/gecko_sdk -w /build \
-            ghcr.io/nabucasa/silabs-firmware-builder:latest ./ci_build.sh 2>&1 | tee "$PROJ/build.log"
+            -v "$PWD":/repo -v "$PWD/gecko_sdk":/gecko_sdk -w /repo/firmware \
+            ghcr.io/nabucasa/silabs-firmware-builder:latest ./ci_build.sh 2>&1 | tee firmware/build.log
 
       - name: Publish size summary
         if: success()
         run: |
           python3 - <<'PY'
           import os, re
-          proj = os.environ["PROJ"]
-          bin_sz = os.path.getsize(os.path.join(proj, "sesoid.bin"))
-          txt = open(os.path.join(proj, "size.txt"), encoding="utf-8").read()
-          m = re.search(r"^\s*(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s+[0-9a-fA-F]+\s+", txt, re.M)
-          text_b, data_b, bss_b = (int(m.group(1)), int(m.group(2)), int(m.group(3))) if m else (0, 0, 0)
+          boot_sz = os.path.getsize("bootloader/sesoid_boot.bin")
+          bin_sz = os.path.getsize("firmware/sesoid.bin")
+          full_sz = os.path.getsize("firmware/sesoid_full.bin")
+          txt = open("firmware/size.txt", encoding="utf-8").read()
+          ms = re.findall(r"^\s*(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s+[0-9a-fA-F]+\s+", txt, re.M)
+          text_b, data_b, bss_b = (int(ms[-1][0]), int(ms[-1][1]), int(ms[-1][2])) if ms else (0, 0, 0)
           ram_static = data_b + bss_b
-          ota_ab = (
-              "влезает во внутренний A/B OTA (<= 112 КиБ)"
-              if bin_sz <= 112 * 1024
-              else "больше 112 КиБ -> для OTA нужен staging во внешней SPI flash"
-          )
           summary = f"""## Firmware size report
-          | Metric | Bytes | KiB | Limit |
+          | Image | Bytes | KiB | Limit |
           |---|---:|---:|---|
-          | `sesoid.bin` (Flash image) | {bin_sz} | {bin_sz/1024:.1f} | 256 KiB ({100*bin_sz/262144:.1f}%) |
-          | `.text` / `.data` / `.bss` | {text_b} / {data_b} / {bss_b} | - | - |
-          | Static RAM (`data + bss`) | {ram_static} | {ram_static/1024:.1f} | 32 KiB ({100*ram_static/32768:.1f}%, +6 KiB stack/heap) |
-
-          **OTA оценка:** {ota_ab}
+          | `sesoid_boot.bin` (Bootloader) | {boot_sz} | {boot_sz/1024:.1f} | 16 KiB ({100*boot_sz/16384:.1f}%) |
+          | `sesoid.bin` (OTA app) | {bin_sz} | {bin_sz/1024:.1f} | 112 KiB ({100*bin_sz/114688:.1f}%) |
+          | `sesoid_full.bin` (SWD combined) | {full_sz} | {full_sz/1024:.1f} | 256 KiB |
+          | Static RAM (`data + bss`) | {ram_static} | {ram_static/1024:.1f} | 32 KiB ({100*ram_static/32768:.1f}%) |
 
           <details><summary>Подробности (секции и топ-20 символов)</summary>
 
@@ -174,7 +149,6 @@ jobs:
           lines = "\n".join(line[10:] if line.startswith("          ") else line for line in summary.splitlines()) + "\n"
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as f:
               f.write(lines)
-          print(lines)
           PY
 
       - uses: actions/upload-artifact@v4
@@ -182,8 +156,9 @@ jobs:
         with:
           name: sesoid
           path: |
-            ${{ env.PROJ }}/sesoid.bin
-            ${{ env.PROJ }}/sesoid.elf
-            ${{ env.PROJ }}/size.txt
-            ${{ env.PROJ }}/build.log
-            ${{ env.PROJ }}/gen_*.log
+            bootloader/sesoid_boot.bin
+            firmware/sesoid.bin
+            firmware/sesoid_full.bin
+            firmware/sesoid.elf
+            firmware/size.txt
+            firmware/build.log

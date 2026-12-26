@@ -1,4 +1,4 @@
-// SES V300, BLE stage 3: slide upload protocol, see ble_up.h
+// SES V300: slide & OTA upload protocol, see ble_up.h
 #include <string.h>
 #include "ble_up.h"
 #include "ble_att.h"
@@ -6,6 +6,7 @@
 #include "ble_diag.h"
 #include "ble_slide.h"
 #include "ble_panel.h"
+#include "ble_ota.h"
 
 #define PAGE   256u
 #define CHUNK  16u
@@ -15,15 +16,15 @@ typedef enum { F_NONE, F_ERASING, F_READY, F_PROG, F_REC, F_DONE, F_ERR } fstate
 
 typedef struct {
   bool     active;
-  uint8_t  mode;
-  uint8_t  slot;                  // flash mode: slot 1..10, see FL_SLOT_BASE
+  uint8_t  mode;                  // 1 = external flash slot 1..10, 2 = internal flash OTA Slot B
+  uint8_t  slot;                  // mode 1: slot 1..10
   fstate_t fs;
-  uint32_t base;                  // flash address of the slot
+  uint32_t base;                  // mode 1: flash address of the slot
   uint32_t es, nsec;              // erase progress
-  bool er_run;                    // an erase started by this upload is running (a stale fl_done of an aborted operation must not count)
+  bool     er_run;                // mode 1: an erase started by this upload is running
   uint8_t  req;                   // bit n: the phone asked to commit the page in ring slot n
   uint32_t pend_page;             // page being programmed
-  uint32_t total;                 // image length in bytes
+  uint32_t total;                 // payload length in bytes
   uint32_t next_page;             // next page to commit; pages below it are done
   uint32_t crc;                   // running CRC of the committed pages
   uint16_t mask[WIN];             // chunks received, per ring slot
@@ -31,14 +32,16 @@ typedef struct {
 } up_t;
 
 static up_t u;
-static bool begin_ack_due;          // flash mode: the BEGIN answer is sent after the erase
+static bool begin_ack_due;
 static bool end_wanted;
 static bool vfy_active;            // slot verify (command 0x24) running
 static bool era_active;            // erase of all slots (command 0x25) running
-static uint8_t era_n;              // slots done
-static bool era_run;               // a sector erase of this job is running
+static uint8_t era_n;
+static bool era_run;
 static uint32_t vfy_off, vfy_crc, vfy_total, vfy_rec_crc;
 static uint8_t vfy_slot;
+static uint16_t ota_wait_polls;
+
 uint32_t up_crc32(uint32_t crc, const uint8_t *p, uint32_t n)
 {
   static const uint32_t t[16] = { 0x00000000, 0x1DB71064, 0x3B6E20C8, 0x26D930AC, 0x76DC4190, 0x6B6B51F4, 0x4DB26158, 0x5005713C,
@@ -52,7 +55,7 @@ uint32_t up_crc32(uint32_t crc, const uint8_t *p, uint32_t n)
   return ~crc;
 }
 
-static bool up_busy(void)                         // an upload is in progress (not finished, not failed)
+static bool up_busy(void)
 {
   return u.active && u.fs != F_DONE && u.fs != F_ERR;
 }
@@ -69,8 +72,9 @@ static void sync_diag(void)
 void up_reset(void)
 {
   memset(&u, 0, sizeof(u));
+  ota_wait_polls = 0;
   begin_ack_due = end_wanted = vfy_active = era_active = era_run = false;
-  if (!slide_flash_busy()) fl_init();              // a running settings write must not lose its flash state
+  if (!slide_flash_busy()) fl_init();
   sync_diag();
 }
 
@@ -79,7 +83,6 @@ bool up_idle(void)
   return !up_busy() && !vfy_active && !era_active;
 }
 
-// the flash is in use by the slideshow code (settings write) or by the panel update streaming a slide out of it
 static bool flash_taken(void) { return slide_flash_busy() || panel_flash_busy(); }
 
 static uint32_t rd32(const uint8_t *p) { return p[0] | (p[1] << 8) | (p[2] << 16) | ((uint32_t)p[3] << 24); }
@@ -97,7 +100,7 @@ static uint16_t need_mask(uint32_t page)
   return (uint16_t)((1u << chunks) - 1u);
 }
 
-static void page_done(uint32_t page)           // the page is stored: checksum, free the ring slot, tell the phone
+static void page_done(uint32_t page)
 {
   uint32_t s = page % WIN, n = u.total - page * PAGE;
   uint8_t r[4];
@@ -119,7 +122,6 @@ static void page_fail(uint32_t page)
   att_notify(r, 4);
 }
 
-// Commit the pages the phone asked for, strictly in order. RAM sink: at once. Flash: one page at a time (program + verify).
 static void commit_poll(void)
 {
   while (u.active && u.fs != F_ERR && u.fs != F_PROG && u.fs != F_REC && u.fs != F_ERASING) {
@@ -135,8 +137,16 @@ static void commit_poll(void)
     }
     uint32_t n = u.total - page * PAGE;
     if (n < PAGE) memset(&u.buf[s][n], 0xFF, PAGE - n);
+    if (u.mode == 2) {
+      uint32_t f = ll_free_us();
+      if (f < 3000u && (f == 0u || ++ota_wait_polls < 200u)) return;
+      ota_wait_polls = 0;
+      if (!ota_write_page(page * PAGE, u.buf[s])) { page_fail(page); return; }
+      page_done(page);
+      continue;
+    }
     if (fl_start_program(u.base + page * PAGE, u.buf[s])) { u.fs = F_PROG; u.pend_page = page; }
-    return;                                         // otherwise retried from up_poll
+    return;
   }
 }
 
@@ -144,7 +154,7 @@ static void on_page(uint32_t page)
 {
   uint8_t r[6];
   r[0] = 0x92; wr16(r + 1, page);
-  if (page < u.next_page) { r[3] = 0; att_notify(r, 4); return; }                 // repeated question: already done
+  if (page < u.next_page) { r[3] = 0; att_notify(r, 4); return; }
   if (page >= WIN + u.next_page || page * PAGE >= u.total) { r[3] = 1; wr16(r + 4, u.next_page); att_notify(r, 6); DIAG_INC(up_ooo); return; }
   u.req |= (uint8_t)(1u << (page % WIN));
   commit_poll();
@@ -169,13 +179,27 @@ static void send_slot_answer(uint8_t slot, uint8_t status, uint32_t total, uint3
 bool up_write(const uint8_t *v, uint8_t len)
 {
   if (len == 0 || v[0] < 0x10 || v[0] > 0x2F) return false;
-  if (u.active && u.fs == F_ERR && (v[0] == 0x12 || v[0] == 0x13)) { end_answer(); return true; }   // tell the phone the upload failed
+  if (u.active && u.fs == F_ERR && (v[0] == 0x12 || v[0] == 0x13)) { end_answer(); return true; }
   uint8_t r[8];
   switch (v[0]) {
     case 0x10:
       r[0] = 0x90; r[2] = len > 1 ? v[1] : 0;
+      if (len >= 2 && v[1] == 2) {
+        if (fl_busy() || vfy_active || era_active || flash_taken() || len != 6 ||
+            rd32(v + 2) < 256u || rd32(v + 2) > OTA_SLOT_SIZE) {
+          r[1] = 1; att_notify(r, 3); return true;
+        }
+        memset(&u, 0, sizeof(u));
+        u.active = true; u.mode = 2; u.total = rd32(v + 2); g_diag.up_bytes = 0; end_wanted = false;
+        u.nsec = 1u + (u.total + OTA_PAGE_SIZE - 1u) / OTA_PAGE_SIZE;   // 1 meta page + N Slot B pages
+        u.es = 0; u.fs = F_ERASING; begin_ack_due = true; ota_wait_polls = 0;
+        sync_diag();
+        return true;
+      }
       if (fl_busy() || vfy_active || era_active || flash_taken()) { r[1] = 1; att_notify(r, 3); return true; }
-      if (len != 7 || v[1] != 1 || rd32(v + 2) == 0 || rd32(v + 2) > FL_SLOT_REC || v[6] < 1 || v[6] > FL_SLOTS) { r[1] = 1; att_notify(r, 3); return true; }
+      if (len != 7 || v[1] != 1 || rd32(v + 2) == 0 || rd32(v + 2) > FL_SLOT_REC || v[6] < 1 || v[6] > FL_SLOTS) {
+        r[1] = 1; att_notify(r, 3); return true;
+      }
       memset(&u, 0, sizeof(u));
       u.active = true; u.mode = 1; u.total = rd32(v + 2); g_diag.up_bytes = 0; end_wanted = false;
       u.slot = v[6]; u.base = FL_SLOT_BASE(u.slot);
@@ -198,8 +222,11 @@ bool up_write(const uint8_t *v, uint8_t len)
       if (u.active && len == 3) on_page(rd16(v + 1));
       return true;
     case 0x13:   // END
-      if (u.active && u.mode == 1 && u.fs == F_REC) return true;                       // record being written: the answer follows by itself
-      if (u.active && u.mode == 1 && u.fs == F_READY && u.next_page * PAGE >= u.total) { end_wanted = true; return true; }   // the record is written first
+      if (u.active && u.mode == 1 && u.fs == F_REC) return true;
+      if (u.active && u.mode == 1 && u.fs == F_READY && u.next_page * PAGE >= u.total) { end_wanted = true; return true; }
+      if (u.active && u.mode == 2 && u.fs == F_READY && u.next_page * PAGE >= u.total) {
+        u.fs = ota_commit(u.total, u.crc) ? F_DONE : F_ERR;
+      }
       end_answer();
       return true;
     case 0x14:   // ABORT
@@ -208,14 +235,14 @@ bool up_write(const uint8_t *v, uint8_t len)
       fl_set_range(FL_TEST_LO, FL_TEST_END);
       sync_diag();
       return true;
-    case 0x24:   // SLOT VERIFY: read the slot back from the flash and compare its CRC with the record
+    case 0x24:
       if (up_busy() || fl_busy() || vfy_active || era_active || flash_taken() || len != 2 || v[1] < 1 || v[1] > FL_SLOTS) {
         send_slot_answer(len > 1 ? v[1] : 0, 9, 0, 0);
         return true;
       }
       vfy_active = true; vfy_slot = v[1]; vfy_off = 0xFFFFFFFFu; vfy_crc = 0;
       return true;
-    case 0x25:   // ERASE ALL SLOTS: [0x25, 0xA5]; the record sector of every slot is erased, the slots are empty afterwards (gated: tap on the NFC chip)
+    case 0x25:
       if (len != 2 || v[1] != 0xA5 || up_busy() || fl_busy() || vfy_active || era_active || flash_taken() || panel_busy()) {
         uint8_t e[3] = { 0xA5, 1, 0 }; att_notify(e, 3); return true;
       }
@@ -234,14 +261,14 @@ static void record_page(uint8_t *pg)
   memcpy(pg, "SLD1", 4);
   wr32(pg + 4, u.total);
   wr32(pg + 8, u.crc);
-  wr32(pg + 12, 0);                              // flags
+  wr32(pg + 12, 0);
 }
 
 static void slot_verify_poll(void)
 {
   static uint8_t pg[PAGE];
   uint32_t base = FL_SLOT_BASE(vfy_slot);
-  if (vfy_off == 0xFFFFFFFFu) {                  // first step: the record
+  if (vfy_off == 0xFFFFFFFFu) {
     if (!fl_read_page(base + FL_SLOT_REC, pg, 16)) return;
     if (memcmp(pg, "SLD1", 4) != 0) { send_slot_answer(vfy_slot, 1, 0, 0); vfy_active = false; return; }
     vfy_total = rd32(pg + 4); vfy_rec_crc = rd32(pg + 8);
@@ -281,11 +308,29 @@ void up_poll(void)
     }
   }
 
+  if (u.active && u.mode == 2) {
+    if (u.fs == F_ERASING) {
+      uint32_t f = ll_free_us();
+      if (f >= 10000u || (f > 0u && ++ota_wait_polls >= 400u)) {
+        ota_wait_polls = 0;
+        bool ok = (u.es == 0u) ? ota_erase_meta() : ota_erase_page(u.es - 1u);
+        if (!ok) { u.fs = F_ERR; uint8_t r[3] = { 0x90, 4, 2 }; att_notify(r, 3); begin_ack_due = false; return; }
+        u.es++;
+        if (u.es >= u.nsec) {
+          u.fs = F_READY;
+          if (begin_ack_due) { uint8_t r[3] = { 0x90, 0, 2 }; att_notify(r, 3); begin_ack_due = false; }
+        }
+      }
+    } else if (u.fs == F_READY) {
+      commit_poll();
+    }
+  }
+
   if (u.active && u.mode == 1) {
     switch (u.fs) {
       case F_ERASING:
         if (!fl_busy()) {
-          if (fl_done && !u.er_run) fl_done = false;           // result of an operation that an ABORT left behind
+          if (fl_done && !u.er_run) fl_done = false;
           if (fl_done) {
             fl_done = false; u.er_run = false;
             if (fl_res.result != FLR_OK) { u.fs = F_ERR; uint8_t r[3] = { 0x90, 4, 1 }; att_notify(r, 3); begin_ack_due = false; break; }
@@ -295,7 +340,7 @@ void up_poll(void)
             u.fs = F_READY;
             if (begin_ack_due) { uint8_t r[4] = { 0x90, 0, 1, u.slot }; att_notify(r, 4); begin_ack_due = false; }
           } else {
-            uint32_t sec = (u.es == 0) ? (FL_SLOT_REC / FL_SECTOR) * FL_SECTOR : (u.es - 1u) * FL_SECTOR;   // the record sector first: an interrupted erase leaves no valid record
+            uint32_t sec = (u.es == 0) ? (FL_SLOT_REC / FL_SECTOR) * FL_SECTOR : (u.es - 1u) * FL_SECTOR;
             if (fl_start_erase(u.base + sec)) u.er_run = true;
           }
         }
@@ -316,7 +361,7 @@ void up_poll(void)
         }
         break;
       case F_READY:
-        commit_poll();                                              // a start that had to wait for a radio-free moment
+        commit_poll();
         if (end_wanted && u.fs == F_READY && u.next_page * PAGE >= u.total) {
           uint8_t pg[PAGE];
           record_page(pg);
@@ -327,5 +372,4 @@ void up_poll(void)
         break;
     }
   }
-
 }

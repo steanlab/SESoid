@@ -10,6 +10,11 @@
 #include "ble_flash.h"
 #include "ble_slide.h"
 #include "ble_panel.h"
+#include "ble_ota.h"
+bool ota_erase_meta(void) { return true; }
+bool ota_erase_page(uint32_t p) { (void)p; return true; }
+bool ota_write_page(uint32_t o, const uint8_t *d) { (void)o; (void)d; return true; }
+bool ota_commit(uint32_t t, uint32_t c) { (void)t; (void)c; return true; }
 void slide_rescan(void) {} bool panel_busy(void) { return false; } bool slide_flash_busy(void) { return false; } bool panel_flash_busy(void) { return false; }   // stage 4 modules: not part of this test
 volatile ble_diag_t g_diag;
 volatile fl_result_t fl_res; volatile bool fl_done;

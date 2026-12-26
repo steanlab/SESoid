@@ -18,6 +18,7 @@
 #include "ble_acc.h"
 #include "ble_nfc.h"
 #include "ble_up.h"
+#include "ble_ota.h"
 
 volatile ble_diag_t g_diag;
 
@@ -199,6 +200,7 @@ void app_process_action(void)
   sys_feed();
   slide_poll();
   ctl_poll();
+  ota_poll(slide_uptime_s());
 
   if (ll_connected()) {
     was_connected = 1;

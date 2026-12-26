@@ -16,9 +16,12 @@ void sys_watchdog_start(void)
 {
 #if WDOG_ENABLE
   CMU->CLKEN0 |= CMU_CLKEN0_WDOG0;
-  CMU->WDOG0CLKCTRL = (CMU->WDOG0CLKCTRL & ~_CMU_WDOG0CLKCTRL_CLKSEL_MASK) | CMU_WDOG0CLKCTRL_CLKSEL_ULFRCO;   // 1 kHz, runs without any crystal
-  WDOG0->CFG = (10u << _WDOG_CFG_PERSEL_SHIFT);       // period 2^(3+10) + 1 = 8193 ticks = about 8.2 s; software clear only; stops while the core is halted by a debugger
-  WDOG0->EN = WDOG_EN_EN;
+  if (!(WDOG0->EN & WDOG_EN_EN)) {
+    CMU->WDOG0CLKCTRL = (CMU->WDOG0CLKCTRL & ~_CMU_WDOG0CLKCTRL_CLKSEL_MASK) | CMU_WDOG0CLKCTRL_CLKSEL_ULFRCO;
+    WDOG0->CFG = (10u << _WDOG_CFG_PERSEL_SHIFT);
+    WDOG0->EN = WDOG_EN_EN;
+  }
+  sys_feed();
   g_diag.sys_wdog = 1;
 #endif
 }
