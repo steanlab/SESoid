@@ -99,16 +99,6 @@ jobs:
             echo "=== top 20 symbols ==="
             arm-none-eabi-nm -S --size-sort -r sesoid.elf | head -20
           } | tee size.txt
-
-          python3 - <<'PY'
-          boot = open("/repo/bootloader/sesoid_boot.bin", "rb").read()
-          app = open("/repo/firmware/sesoid.bin", "rb").read()
-          assert len(boot) <= 16384, f"Bootloader too large: {len(boot)} > 16384"
-          assert len(app) <= 114688, f"App too large for Slot A/B: {len(app)} > 114688"
-          full = boot + b"\xFF" * (0x6000 - len(boot)) + app
-          open("/repo/firmware/sesoid_full.bin", "wb").write(full)
-          print(f"sesoid_boot.bin: {len(boot)} B, sesoid.bin (OTA): {len(app)} B, sesoid_full.bin (SWD): {len(full)} B")
-          PY
           EOS
           chmod +x firmware/ci_build.sh
 
@@ -118,6 +108,15 @@ jobs:
           docker run --rm --entrypoint bash \
             -v "$PWD":/repo -v "$PWD/gecko_sdk":/gecko_sdk -w /repo/firmware \
             ghcr.io/nabucasa/silabs-firmware-builder:latest ./ci_build.sh 2>&1 | tee firmware/build.log
+          python3 - <<'PY'
+          boot = open("bootloader/sesoid_boot.bin", "rb").read()
+          app = open("firmware/sesoid.bin", "rb").read()
+          assert len(boot) <= 16384, f"Bootloader too large: {len(boot)} > 16384"
+          assert len(app) <= 114688, f"App too large for Slot A/B: {len(app)} > 114688"
+          full = boot + b"\xFF" * (0x6000 - len(boot)) + app
+          open("firmware/sesoid_full.bin", "wb").write(full)
+          print(f"sesoid_boot.bin: {len(boot)} B, sesoid.bin (OTA): {len(app)} B, sesoid_full.bin (SWD): {len(full)} B")
+          PY
 
       - name: Publish size summary
         if: success()
