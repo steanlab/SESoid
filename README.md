@@ -1,4 +1,4 @@
-# SESoid: standalone slideshow firmware for the SES-imagotag V300 tag
+# Gecko Slide: standalone slideshow firmware for the SES-imagotag V300 tag
 
 Firmware and control page for the SES-imagotag V300 5.9" BWRY GU510, a four-colour (black, white, yellow, red) e-paper shelf tag built around an EFR32FG22. The tag keeps up to 10 pictures in its external flash, shows them as a slideshow and is controlled from a phone or PC over Bluetooth LE with a web page (Web Bluetooth). No bootloader, no cloud, no gateway.
 
