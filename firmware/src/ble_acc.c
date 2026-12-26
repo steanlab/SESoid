@@ -27,15 +27,15 @@ void acc_init(const uint8_t eui[8], const uint8_t secret[8])
   addr[0] = (uint8_t)h1; addr[1] = (uint8_t)(h1 >> 8); addr[2] = (uint8_t)(h1 >> 16); addr[3] = (uint8_t)(h1 >> 24);
   addr[4] = (uint8_t)h2; addr[5] = (uint8_t)((h2 >> 8) | 0xC0u);          // static random address: the two top bits are 1
   static const char hex[] = "0123456789ABCDEF";
-  memcpy(name, "V300-", 5);
-  name[5] = hex[(h2 >> 20) & 15u]; name[6] = hex[(h2 >> 16) & 15u]; name[7] = hex[(h1 >> 4) & 15u]; name[8] = hex[h1 & 15u];
-  name[9] = 0;
+  memcpy(name, "Gecko-", 6);
+  name[6] = hex[(h2 >> 20) & 15u]; name[7] = hex[(h2 >> 16) & 15u]; name[8] = hex[(h1 >> 4) & 15u]; name[9] = hex[h1 & 15u];
+  name[10] = 0;
   opened = false;
 }
 
 const uint8_t *acc_addr(void) { return addr; }
 const char *acc_name(void) { return name; }
-uint8_t acc_name_len(void) { return 9; }
+uint8_t acc_name_len(void) { return 10; }
 
 void acc_open(uint32_t now_s, uint32_t secs)
 {

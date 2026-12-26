@@ -104,18 +104,30 @@ jobs:
 
       - name: Build bootloader and firmware
         run: |
+          set -e
           set -o pipefail
           docker run --rm --entrypoint bash \
             -v "$PWD":/repo -v "$PWD/gecko_sdk":/gecko_sdk -w /repo/firmware \
             ghcr.io/nabucasa/silabs-firmware-builder:latest ./ci_build.sh 2>&1 | tee firmware/build.log
           python3 - <<'PY'
+          import os, re
+          hdr = open("firmware/inc/ble_sys.h", encoding="utf-8").read()
+          maj = re.search(r"#define\s+FW_VERSION_MAJOR\s+(\d+)", hdr).group(1)
+          min_ = re.search(r"#define\s+FW_VERSION_MINOR\s+(\d+)", hdr).group(1)
+          run_no = os.environ.get("GITHUB_RUN_NUMBER", "0")
+          ver = f"v{maj}.{min_}.{run_no}"
+          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as f:
+              f.write(f"FW_VER={ver}\n")
           boot = open("bootloader/sesoid_boot.bin", "rb").read()
           app = open("firmware/sesoid.bin", "rb").read()
           assert len(boot) <= 16384, f"Bootloader too large: {len(boot)} > 16384"
           assert len(app) <= 114688, f"App too large for Slot A/B: {len(app)} > 114688"
           full = boot + b"\xFF" * (0x6000 - len(boot)) + app
-          open("firmware/sesoid_full.bin", "wb").write(full)
-          print(f"sesoid_boot.bin: {len(boot)} B, sesoid.bin (OTA): {len(app)} B, sesoid_full.bin (SWD): {len(full)} B")
+          open(f"bootloader/gecko-slide-boot-{ver}.bin", "wb").write(boot)
+          open(f"firmware/gecko-slide-{ver}.bin", "wb").write(app)
+          open(f"firmware/gecko-slide-full-{ver}.bin", "wb").write(full)
+          os.replace("firmware/sesoid.elf", f"firmware/gecko-slide-{ver}.elf")
+          print(f"version: {ver} | boot: {len(boot)} B | app (OTA): {len(app)} B | full (SWD): {len(full)} B")
           PY
 
       - name: Publish size summary
@@ -123,19 +135,20 @@ jobs:
         run: |
           python3 - <<'PY'
           import os, re
-          boot_sz = os.path.getsize("bootloader/sesoid_boot.bin")
-          bin_sz = os.path.getsize("firmware/sesoid.bin")
-          full_sz = os.path.getsize("firmware/sesoid_full.bin")
+          ver = os.environ["FW_VER"]
+          boot_sz = os.path.getsize(f"bootloader/gecko-slide-boot-{ver}.bin")
+          bin_sz = os.path.getsize(f"firmware/gecko-slide-{ver}.bin")
+          full_sz = os.path.getsize(f"firmware/gecko-slide-full-{ver}.bin")
           txt = open("firmware/size.txt", encoding="utf-8").read()
           ms = re.findall(r"^\s*(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s+[0-9a-fA-F]+\s+", txt, re.M)
           text_b, data_b, bss_b = (int(ms[-1][0]), int(ms[-1][1]), int(ms[-1][2])) if ms else (0, 0, 0)
           ram_static = data_b + bss_b
-          summary = f"""## Firmware size report
+          summary = f"""## Firmware size report ({ver})
           | Image | Bytes | KiB | Limit |
           |---|---:|---:|---|
-          | `sesoid_boot.bin` (Bootloader) | {boot_sz} | {boot_sz/1024:.1f} | 16 KiB ({100*boot_sz/16384:.1f}%) |
-          | `sesoid.bin` (OTA app) | {bin_sz} | {bin_sz/1024:.1f} | 112 KiB ({100*bin_sz/114688:.1f}%) |
-          | `sesoid_full.bin` (SWD combined) | {full_sz} | {full_sz/1024:.1f} | 256 KiB |
+          | `gecko-slide-boot-{ver}.bin` (Bootloader) | {boot_sz} | {boot_sz/1024:.1f} | 16 KiB ({100*boot_sz/16384:.1f}%) |
+          | `gecko-slide-{ver}.bin` (OTA app) | {bin_sz} | {bin_sz/1024:.1f} | 112 KiB ({100*bin_sz/114688:.1f}%) |
+          | `gecko-slide-full-{ver}.bin` (SWD combined) | {full_sz} | {full_sz/1024:.1f} | 256 KiB |
           | Static RAM (`data + bss`) | {ram_static} | {ram_static/1024:.1f} | 32 KiB ({100*ram_static/32768:.1f}%) |
 
           <details><summary>Подробности (секции и топ-20 символов)</summary>
@@ -154,11 +167,10 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: sesoid
+          name: gecko-slide-${{ env.FW_VER || 'build' }}
           path: |
-            bootloader/sesoid_boot.bin
-            firmware/sesoid.bin
-            firmware/sesoid_full.bin
-            firmware/sesoid.elf
+            bootloader/gecko-slide-boot-*.bin
+            firmware/gecko-slide-*.bin
+            firmware/gecko-slide-*.elf
             firmware/size.txt
             firmware/build.log

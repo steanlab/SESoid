@@ -1,5 +1,5 @@
 // SES V300 (not badge154): identity and access window of the Bluetooth side.
-//   Identity: the advertising address (static random) and the name "V300-XXXX" are derived from the chip's unique 64-bit ID and a random 64-bit secret
+//   Identity: the advertising address (static random) and the name "Gecko-XXXX" are derived from the chip's unique 64-bit ID and a random 64-bit secret
 //             made on the first start and kept in the settings log, so every tag has its own and two tags in one room never collide. Without the secret
 //             nobody can compute the ID from the address. (Erasing the settings flash makes a new secret and so a new address and name.)
 //   Window:   the tag advertises only while the window is open: for ACC_BOOT_S seconds after power-up / reset, ACC_TAP_S seconds after each tap of a

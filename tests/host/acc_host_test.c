@@ -11,8 +11,8 @@ int main(void)
   acc_init(a, S1);
   uint8_t ad1[6]; memcpy(ad1, acc_addr(), 6); char nm1[16]; strcpy(nm1, acc_name());
   CHECK((ad1[5] & 0xC0) == 0xC0, "static random address needs the two top bits set");
-  CHECK(strlen(nm1) == 9 && acc_name_len() == 9 && !strncmp(nm1, "V300-", 5), "name %s", nm1);
-  for (int i = 5; i < 9; i++) CHECK((nm1[i] >= '0' && nm1[i] <= '9') || (nm1[i] >= 'A' && nm1[i] <= 'F'), "name hex");
+  CHECK(strlen(nm1) == 10 && acc_name_len() == 10 && !strncmp(nm1, "Gecko-", 6), "name %s", nm1);
+  for (int i = 6; i < 10; i++) CHECK((nm1[i] >= '0' && nm1[i] <= '9') || (nm1[i] >= 'A' && nm1[i] <= 'F'), "name hex");
   acc_init(a, S1); CHECK(!memcmp(ad1, acc_addr(), 6) && !strcmp(nm1, acc_name()), "same ID, same identity");
   acc_init(b, S1); CHECK(memcmp(ad1, acc_addr(), 6) != 0, "different ID, different address");
   // many IDs: no collisions of the 48-bit address in a sample, and the ID is not contained in the address

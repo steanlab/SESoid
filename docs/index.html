@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Gecko Slide · SES V300</title>
-<meta name="description" content="SESoid: open firmware and a Web Bluetooth control page for the SES-imagotag V300 5.9&quot; BWRY GU510 e-paper tag (EFR32FG22, 720x256, 4 colors).">
+<meta name="description" content="Gecko Slide: open firmware and a Web Bluetooth control page for the SES-imagotag V300 5.9&quot; BWRY GU510 e-paper tag (EFR32FG22, 720x256, 4 colors).">
 <meta name="author" content="steanlab">
 <link rel="canonical" href="https://steanlab.github.io/SESoid/">
 <meta property="og:url" content="https://steanlab.github.io/SESoid/">
@@ -216,8 +216,8 @@
 
       <div class="card">
         <h2>Обновление прошивки по воздуху (OTA)</h2>
-        <p class="n">Выберите файл <b>sesoid.bin</b> (не <code>sesoid_full.bin</code>, максимум 112 КиБ). Перед запуском приложите телефон к метке (NFC). После загрузки метка сама перезагрузится; если новая прошивка не выйдет на связь, бутлоадер автоматически откатит старую версию.</p>
-        <div class="row"><button id="bOtaPick">Выбрать sesoid.bin…</button><input type="file" id="otaFile" accept=".bin" hidden><span id="otaInfo" class="n" style="margin:0">файл не выбран</span></div>
+        <p class="n">Выберите файл <b>gecko-slide-v*.bin</b> (не <code>gecko-slide-full-v*.bin</code>, максимум 112 КиБ). Перед запуском приложите телефон к метке (NFC). После загрузки метка сама перезагрузится; если новая прошивка не выйдет на связь, бутлоадер автоматически откатит старую версию.</p>
+        <div class="row"><button id="bOtaPick">Выбрать прошивку (.bin)…</button><input type="file" id="otaFile" accept=".bin" hidden><span id="otaInfo" class="n" style="margin:0">файл не выбран</span></div>
         <div class="row"><button class="p" id="bOtaStart" disabled>Обновить прошивку по воздуху</button><button id="bOtaStop" disabled>Остановить</button></div>
         <div id="otaRes" class="n"></div>
       </div>
@@ -311,7 +311,7 @@ const EN_JS = new Map([
   ['Показ слота: ','Show slot: '], ['Следующий слайд: ','Next slide: '], ['Заливка: ','Fill: '], ['Заставка: ','Splash: '], ['NFC-чип: ','NFC chip: '], ['Команда: ','Command: '],
   ['Метка перезагружается; подключитесь заново через несколько секунд','Tag is rebooting; reconnect in a few seconds'],
   ['Экран обновлён','Screen updated'], ['Ошибка обновления экрана: ','Screen update error: '],
-  ['файл не выбран','no file selected'], ['Этот файл не похож на OTA-прошивку sesoid.bin (неверный размер или таблица векторов)','Not a valid sesoid.bin OTA firmware (bad size or vector table)'],
+  ['файл не выбран','no file selected'], ['Этот файл не похож на OTA-прошивку Gecko Slide (неверный размер или таблица векторов)','Not a valid Gecko Slide OTA firmware (bad size or vector table)'],
   ['OTA: прошивка принята, метка перезагружается и обновляется (~3 с)…','OTA: firmware accepted, tag is rebooting to apply (~3 s)…'],
   ['Обновление OTA прервано: ','OTA aborted: '], ['Прошивка передана, метка перезагружается','Firmware uploaded, tag rebooting'],
   ['все слайды стёрты','all slides erased'], ['слот ','slot '], ['Показать','Show'], ['Загрузить сюда','Upload here'], ['Проверить','Verify'], ['Забыть','Forget'],
@@ -371,7 +371,7 @@ const EN_HTML = new Map([
   ["Заливка:","Fill:"], ["Чёрный","Black"], ["Белый","White"], ["Жёлтый","Yellow"], ["Красный","Red"],
   ["Очистка:","Clean:"], ["Чёрный + белый","Black + white"], ["Полный цикл (~2 мин)","Full cycle (~2 min)"],
   ["Обновление прошивки по воздуху (OTA)","Over-the-air firmware update (OTA)"],
-  ["Выбрать sesoid.bin…","Choose sesoid.bin…"], ["файл не выбран","no file selected"], ["Обновить прошивку по воздуху","Upload OTA firmware"],
+  ["Выбрать прошивку (.bin)…","Choose firmware (.bin)…"], ["файл не выбран","no file selected"], ["Обновить прошивку по воздуху","Upload OTA firmware"],
   ["Железо метки","Tag hardware"], ["Прочитать","Read"], ["уникальный ID виден только здесь; не публикуйте его","unique ID is shown locally only; do not publish"],
   ["нажмите «Прочитать»","press Read"],
   ["Запись в NFC-метку","Write NFC tag"], ["Что записать:","Record type:"], ["ссылка","link"], ["текст","text"], ["Wi‑Fi (подключение к сети)","Wi-Fi network"],
@@ -938,7 +938,7 @@ async function openGatt(d) {
 async function connect(all) {
   if (!navigator.bluetooth) return;
   try {
-    const d = await navigator.bluetooth.requestDevice(all === true ? { acceptAllDevices: true, optionalServices: [SVC] } : { filters: [{ namePrefix: 'V300' }], optionalServices: [SVC] });
+    const d = await navigator.bluetooth.requestDevice(all === true ? { acceptAllDevices: true, optionalServices: [SVC] } : { filters: [{ namePrefix: 'Gecko-' }, { namePrefix: 'V300' }], optionalServices: [SVC] });
     log(TT('подключаюсь к ') + d.name + ' ...');
     await openGatt(d);
   } catch (e) {
@@ -995,7 +995,7 @@ function renderSlideInfo() {
 function renderHw() {
   const h = tag.hw, kv = $('hwKv'); kv.textContent = '';
   const add = (k, v) => { const a = document.createElement('div'), b = document.createElement('div'); a.textContent = k; if (v instanceof Node) b.appendChild(v); else b.textContent = v; kv.append(a, b); };
-  if (h[0]) { add('Firmware', 'v' + h[0][2] + '.' + h[0][3] + ' (SESoid)'); add('Reset cause', '0x' + u32(h[0], 4).toString(16)); add(TT('Работает'), fmtUp(u32(h[0], 8))); add('PART', '0x' + h8(u32(h[0], 12))); }
+  if (h[0]) { add('Firmware', 'v' + h[0][2] + '.' + h[0][3] + ' (Gecko Slide)'); add('Reset cause', '0x' + u32(h[0], 4).toString(16)); add(TT('Работает'), fmtUp(u32(h[0], 8))); add('PART', '0x' + h8(u32(h[0], 12))); }
   if (h[1] && h[1].length > 14 && h[1][14] === 1) { add('EUI-64', TT('опасная команда заблокирована: приложите телефон к метке (NFC) и повторите в течение 60 с')); }
   else if (h[1]) { const id = hex(h[1].slice(2, 10)).replace(/ /g, ''), sp = document.createElement('span'); sp.textContent = id; sp.className = 'blur'; sp.onclick = () => sp.classList.toggle('show'); add('EUI-64', sp); add('MCU Memory', u16(h[1], 10) + ' KB / ' + u16(h[1], 12) + ' KB'); }
   if (h[2]) { add('Flash JEDEC', hex(h[2].slice(2, 5))); add('Panel ID', '0x' + u16(h[2], 5).toString(16).padStart(4, '0')); add('Refresh time', (u32(h[2], 8) / 1000).toFixed(1) + ' s'); }
@@ -1288,7 +1288,7 @@ $('otaFile').onchange = async e => {
   otaBuf = new Uint8Array(await f.arrayBuffer()); otaName = f.name;
   const sp = otaBuf.length >= 8 ? u32(otaBuf, 0) : 0, pc = otaBuf.length >= 8 ? u32(otaBuf, 4) : 0;
   otaValid = otaBuf.length >= 256 && otaBuf.length <= OTA_MAX && sp >= 0x20000000 && sp <= 0x20008000 && pc >= OTA_APP_ADDR && pc < OTA_STAGE_ADDR && (pc & 1);
-  $('otaInfo').textContent = otaValid ? (otaName + ' · ' + otaBuf.length + ' B · CRC ' + h8(crc32(otaBuf))) : TT('Этот файл не похож на OTA-прошивку sesoid.bin (неверный размер или таблица векторов)');
+  $('otaInfo').textContent = otaValid ? (otaName + ' · ' + otaBuf.length + ' B · CRC ' + h8(crc32(otaBuf))) : TT('Этот файл не похож на OTA-прошивку Gecko Slide (неверный размер или таблица векторов)');
   $('otaInfo').className = 'n ' + (otaValid ? 'ok' : 'bad');
   updateOtaButtons();
 };
