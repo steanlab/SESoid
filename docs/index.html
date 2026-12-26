@@ -186,7 +186,7 @@
     <div class="ctl sel"><span>Автосмена</span><label><input type="checkbox" id="cEn"> менять слайды сами</label></div>
     <div class="ctl sel"><span>Порядок</span><select id="cMode"><option value="0">по кругу (1 → 2 → 3 …)</option><option value="1">случайно</option></select></div>
     <div class="ctl sel"><span>Интервал</span><span class="sub"><select id="cInt"></select><span id="cIntCustomWrap" hidden><input type="number" id="cIntCustom" min="1" max="1440" style="width:80px"> мин</span></span></div>
-    <div class="ctl sel"><span>Температура вручную</span><span class="sub"><input type="number" id="cTemp" min="-20" max="60" style="width:80px"> °C <span class="n" style="margin:0">запасное значение, если не включён датчик панели</span></span></div>
+    <div class="ctl sel"><span>Температура вручную</span><span class="sub"><input type="number" id="cTemp" min="-20" max="60" style="width:80px"> °C <span class="n" style="margin:0">запасное значение, если не вклюён датчик панели</span></span></div>
     <div class="ctl sel"><span></span><span class="sub"><span id="cTempInfo" class="n" style="margin:0"></span></span></div>
     <div class="ctl sel"><span>Полная перерисовка</span><span class="sub"><input type="number" id="cClean" min="0" max="250" style="width:80px" disabled> смен <select id="cCleanMode" disabled><option value="0">белый</option><option value="1">чёрный + белый</option><option value="2">полный цикл (~2 мин)</option></select></span></div>
     <div class="ctl sel"><span>Мощность Bluetooth</span><span class="sub"><select id="cTx"></select><span id="cTxAct" class="n" style="margin:0"></span></span></div>
@@ -425,164 +425,294 @@ const h8 = v => v.toString(16).padStart(8, '0');
 function lsGet(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }
 function lsSet(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
 function download(blob, name) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }
-<script>
-'use strict';
 
-const EN_JS = new Map([
-  ['нужна прошивка 2.0','needs firmware 2.0'],
-  ['Все режимы по умолчанию выключены. Глубокий сон действует, когда окно Bluetooth закрыто; после касания телефона метка просыпается. Датчик температуры: перед каждым обновлением экрана метка читает температуру у самой панели (при отказе берёт температуру кристалла). Поворот на 180° переворачивает всё, что рисует панель со следующего обновления.','All modes are off by default. Deep sleep runs when the Bluetooth window is closed and wakes on a phone tap. Temperature sensor: reads the panel sensor before each update (falls back to chip die temp). Rotate 180° turns everything drawn from the next update.'],
-  ['Идеальная (максимальная насыщенность)','Ideal (maximum saturation)'],
-  ['Реальная панель (по калибровочному снимку)','Real panel (from the calibration photo)'],
-  ['Своя','Custom'],
-  ['норма','OK'], ['низкий заряд','low charge'], ['критический: автосмена остановлена','critical: automatic changes stopped'],
-  [' В — ',' V — '], [', измерено ',', measured '], [' мин назад',' min ago'], ['ещё не измерено','not measured yet'],
-  ['опасная команда заблокирована: приложите телефон к метке (NFC) и повторите в течение 60 с','dangerous command locked: tap the phone on the tag (NFC) and repeat within 60 s'],
-  ['Нет (ближайший цвет)','None (nearest color)'], ['Флойд — Стейнберг','Floyd–Steinberg'], ['Джарвис — Джудис — Нинке','Jarvis–Judice–Ninke'],
-  ['Штуки','Stucki'], ['Беркс','Burkes'], ['Аткинсон (мягкий, светлые тона)','Atkinson (soft, light tones)'],
-  ['Упорядоченный Байер 4×4','Ordered Bayer 4×4'], ['Упорядоченный Байер 8×8','Ordered Bayer 8×8'], ['Шум (интерлейс-градиент)','Noise (interleaved gradient)'],
-  ['Насыщенно','Vivid'], ['Максимально яркие цвета для рисунков, постеров и ярких фото.','Brightest colors for drawings, posters and vivid photos.'],
-  ['Фото','Photo'], ['Нейтральная передача тонов с калиброванной палитрой панели.','Neutral tones using the calibrated panel palette.'],
-  ['Графика / текст','Graphics / text'], ['Чёткие края без дизеринга.','Sharp edges without dithering.'],
-  ['Как есть','As is'], ['Пиксель в пиксель для готовых 4-цветных картинок.','Pixel for pixel for ready 4-color images.'],
-  ['Чёрно-белое','Black and white'], ['Только чёрный и белый: максимальная чёткость.','Black and white only: sharpest contrast.'],
-  ['Ретро-растр','Retro halftone'], ['Упорядоченный дизеринг Байера.','Ordered Bayer dithering.'],
-  ['Вписывание','Fit'], ['Заполнить (обрезать лишнее)','Fill (crop excess)'], ['Вписать целиком (поля)','Fit whole (margins)'], ['Растянуть','Stretch'],
-  ['Цвет полей','Margin color'], ['Чёрный','Black'], ['Белый','White'], ['Жёлтый','Yellow'], ['Красный','Red'],
-  ['Масштаб','Zoom'], ['Шлейф (FPC)','Flex cable (FPC)'], ['слева (как у заставки)','on the left (as on splash)'], ['справа','on the right'],
-  ['Насыщенность','Saturation'], ['Контраст','Contrast'], ['Яркость','Brightness'], ['Гамма','Gamma'], ['Резкость','Sharpness'],
-  ['Авто-уровни','Auto levels'], ['растянуть тона по гистограмме','stretch histogram'],
-  ['Палитра','Palette'], ['Выбор цвета','Color matching'], ['Лаб (как видит глаз)','Lab (perceptual)'], ['RGB в линейном свете','Linear RGB'],
-  ['Алгоритм','Algorithm'], ['Сила','Strength'], ['Растискивание','Dot gain'], ['Змейкой','Serpentine'], ['менять направление строк','alternate row direction'],
-  ['Цвета панели','Panel colors'], ['показывать как на реальной панели','simulate real panel colors'], ['Масштаб экрана','Preview scale'], ['По ширине окна','Fit width'],
-  ['Настройки изменены вручную.','Settings changed manually.'], ['использовать цвет','use color'], ['Нужно оставить хотя бы два цвета','Keep at least two colors'],
-  ['картинка','picture'], ['загружена картинка ','loaded picture: '], ['Не удалось открыть картинку: ','Cannot open picture: '],
-  ['чёрный','black'], ['белый','white'], ['жёлтый','yellow'], ['красный','red'],
-  ['<span>расчёт ','<span>calc '], [' мс</span>',' ms</span>'], ['кадр ','frame '], [' Б, CRC ',' B, CRC '],
-  ['ошибка конвертера: ','converter error: '], ['4 цвета BWRY','4 colors BWRY'], ['калибровка','calibration'], ['проверка растискивания','dot-gain check'], ['ТВ-таблица','TV test chart'],
-  ['В буфере нет картинки','No image in clipboard'], ['Нажмите Ctrl+V на странице','Press Ctrl+V on the page'], ['пример','example'], ['текст','text'],
-  ['Введите текст','Enter text'], ['авто','auto'], ['Параметры сброшены','Settings reset'],
-  ['подключено: ','connected: '], ['не подключено','not connected'], ['переподключаюсь к ','reconnecting to '],
-  ['подключаюсь к ','connecting to '], ['ошибка подключения: ','connection error: '], ['соединение закрыто','connection closed'], ['готово','ready'],
-  ['Не удалось подключиться: ','Could not connect: '], ['Устройство не выбрано','No device selected'],
-  ['Подключитесь к метке для загрузки','Connect to the tag to upload'],
-  ['запущено (около 30 с)','started (~30 s)'], ['экран ещё обновляется','screen busy'], ['в слоте нет кадра 720×256','no 720x256 frame'], ['flash занята','flash busy'],
-  ['Показ слота: ','Show slot: '], ['Следующий слайд: ','Next slide: '], ['Заливка: ','Fill: '], ['Заставка: ','Splash: '], ['NFC-чип: ','NFC chip: '], ['Команда: ','Command: '],
-  ['Метка перезагружается; подключитесь заново через несколько секунд','Tag is rebooting; reconnect in a few seconds'],
-  ['Экран обновлён','Screen updated'], ['Ошибка обновления экрана: ','Screen update error: '],
-  ['файл не выбран','no file selected'], ['Этот файл не похож на OTA-прошивку sesoid.bin (неверный размер или таблица векторов)','Not a valid sesoid.bin OTA firmware (bad size or vector table)'],
-  ['OTA: прошивка принята, метка перезагружается и обновляется (~3 с)…','OTA: firmware accepted, tag is rebooting to apply (~3 s)…'],
-  ['Обновление OTA прервано: ','OTA aborted: '], ['Прошивка передана, метка перезагружается','Firmware uploaded, tag rebooting'],
-  ['все слайды стёрты','all slides erased'], ['слот ','slot '], ['Показать','Show'], ['Загрузить сюда','Upload here'], ['Проверить','Verify'], ['Забыть','Forget'],
-  ['Настройки отправлены в метку','Settings sent to the tag'], ['Журнал скопирован','Log copied'],
-  ['в чип запишется ','will write '], [' байт (',' bytes ('], [' блоков из 7 доступных).',' of 7 blocks).'],
-  ['Ссылка записана и проверена чтением.','Record written and verified.'], ['Блокировка снята и проверена чтением.','Write lock cleared and verified.'],
-  ['Копия чипа сохранена в странице. Скачайте её в файл.','Chip backup saved. Download it to a file.'],
-  ['ГОТОВО: контрольная сумма совпала. ','DONE: CRC matched. '], ['ОШИБКА: контрольная сумма не совпала. ','ERROR: CRC mismatch. '],
-  [' байт за ',' bytes in '], [' с = ',' s = '], [' КБ/с; повторов ',' KB/s; retries '], [' загружен',' uploaded'],
-  ['Загрузка в слот ','Uploading to slot '], ['Загрузка OTA-прошивки','Uploading OTA firmware'],
-  [' Б',' B'], [' КБ',' KB'], [' ч ',' h '], [' д ',' d '], [' мин ',' min '], [' с',' s'], [' мин',' min'], [' ч',' h'], [' (сутки)',' (1 day)'], ['другой…','other…'], ['осталось ','left '],
-  ['Экран обновляется: ','Updating screen: '], ['ожидание','waiting'], ['включение и сброс панели','power & reset'], ['идентификатор панели','panel ID'], ['чтение OTP','reading OTP'],
-  ['инициализация','init'], ['передача изображения','sending image'], ['включение DC/DC','DC/DC on'], ['смена изображения (≈ 19 с)','refresh (~19 s)'], ['остановка DC/DC','DC/DC off'], ['выключение','power off'],
-  ['не запускалось','never run'], ['идёт обновление','updating'], ['готово','done'], ['ошибка','error'], ['нет','none'], ['да','yes'],
-  ['Показано','Shown'], ['Ошибка панели','Panel error'], ['Обновлений с запуска','Updates'], ['Расхождений CRC слота','Slot CRC errors'], ['До автосмены','Next slide in'], ['Работает','Uptime'],
-  ['батарея ','battery '], ['батарея: не измерена','battery: n/a'], [', низкий заряд',', low'], [', критический',', critical'], ['панель ','panel '],
-  ['Процессор 38,4 МГц','CPU 38.4 MHz'], [' · флеш для слайдов: занято ',' · slide flash: used '], [' из 10 (',' of 10 ('], [' КиБ), свободно ',' KiB), free '], [' КиБ из 450 КиБ',' KiB of 450 KiB'],
-  ['фактически ','actual '], [' в слайдшоу',' in slideshow'], ['совпадает с запомненным','matches saved'], ['в метке другое','different in tag'], ['в метке чужое','foreign in tag'], ['показан','shown'], ['пусто','empty'], ['нет данных с метки','no tag data'],
-  ['Слот ','Slot '], [' выбран для загрузки',' selected for upload'], ['Забыть запомненную картинку слота ','Forget saved image for slot '], ['? В метке она останется.','? It stays in the tag.'],
-  ['Стереть все 10 слайдов в метке? Потребуется приложить телефон (NFC).','Erase all 10 slides in the tag? Requires an NFC tap.'],
-  ['Перезагрузить метку?','Reboot the tag?'], ['Интервал, минут','Interval, min'], ['Полная перерисовка, смен','Full redraw, changes'], ['Режим перерисовки','Redraw mode'], ['Порог предупреждения, В','Warning V'], ['Критический порог, В','Critical V'],
-]);
-const EN_HTML = new Map([
-  ["не подключено","not connected"], ["Подключиться","Connect"], ["Переподключиться","Reconnect"], ["Отключиться","Disconnect"],
-  ["Установить приложение","Install app"], ["работает офлайн","works offline"], ["Все устройства","All devices"],
-  ["Как подключиться.","How to connect."],
-  ["Приложите телефон к метке (NFC) и сразу нажмите «Подключиться»: Bluetooth метки открыт 3 минуты после включения, 90 секунд после касания телефоном и 30 секунд после разрыва соединения.","Tap your phone on the tag (NFC) and press Connect right away: BLE is open for 3 minutes after power-up, 90 s after an NFC tap, and 30 s after disconnect."],
-  ["Изображение","Image"], ["Слоты и слайдшоу","Slots & slideshow"], ["Настройки","Settings"], ["Метка и OTA","Tag & OTA"], ["Журнал","Log"],
-  ["Открыть картинку…","Open image…"], ["Вставить","Paste"], ["Пример","Example"], ["Калибровка","Calibration"], ["Проверка","Check"], ["ТВ-таблица","TV chart"],
-  ["нет картинки: перетащите файл, вставьте Ctrl+V или откройте","no image: drop a file, paste Ctrl+V, or open one"],
-  ["Предпросмотр 720 × 256 (как будет на экране).","Preview 720 × 256 (as shown on panel)."],
-  ["Перетащите сюда картинку. Колёсиком меняется масштаб, перетаскиванием — положение.","Drop an image here. Scroll to zoom, drag to pan."],
-  ["Скачать PNG","Download PNG"], ["Скачать кадр (.bin)","Download frame (.bin)"],
-  ["Режим","Mode"], ["Сбросить","Reset"], ["Кадрирование","Framing"], ["Зеркало ↔","Mirror ↔"], ["Зеркало ↕","Mirror ↕"], ["Сбросить вид","Reset view"],
-  ["Тонкая настройка (цвет, палитра, дизеринг)","Fine tuning (tone, palette, dithering)"],
-  ["Тон и цвет","Tone & color"], ["Палитра панели","Panel palette"], ["Дизеринг","Dithering"], ["Просмотр","View"],
-  ["Загрузка в метку","Upload to tag"], ["Слот","Slot"], ["показать после загрузки","show after upload"], ["включить в слайдшоу","include in slideshow"],
-  ["Загрузить кадр в метку","Upload frame to tag"], ["Остановить","Stop"],
-  ["Текст на слайд","Text on slide"], ["Введите текст (можно несколько строк)","Enter text (multiline allowed)"],
-  ["Шрифт","Font"], ["Без засечек","Sans-serif"], ["С засечками","Serif"], ["Моноширинный","Monospace"], ["Плакатный","Poster"],
-  ["Начертание","Weight"], ["Жирный","Bold"], ["Обычный","Regular"], ["Размер","Size"], ["авто","auto"],
-  ["Выравнивание","Align"], ["По центру","Center"], ["Слева","Left"], ["Справа","Right"],
-  ["Цвет текста","Text color"], ["Цвет фона","Background color"], ["Поместить в предпросмотр","Put in preview"],
-  ["Обновить список","Refresh list"], ["Показать следующий сейчас","Show next now"], ["Стереть все слайды","Erase all slides"],
-  ["Десять слотов во внешней flash метки без сжатия. Картинки запоминаются в браузере (IndexedDB): по контрольной сумме видно совпадение с памятью метки.","Ten uncompressed slots in external flash. Thumbnails are cached in IndexedDB and matched by CRC."],
-  ["Слайдшоу и радио","Slideshow & radio"], ["Автосмена","Auto advance"], ["менять слайды сами","change slides automatically"],
-  ["Порядок","Order"], ["по кругу (1 → 2 → 3 …)","sequential (1 → 2 → 3 …)"], ["случайно","random"], ["Интервал","Interval"], ["мин","min"],
-  ["Температура вручную","Manual temp"], ["запасное значение, если не вклюён датчик панели","fallback when panel sensor is disabled"],
-  ["Полная перерисовка","Full redraw"], ["смен","changes"], ["белый","white"], ["чёрный + белый","black + white"], ["полный цикл (~2 мин)","full cycle (~2 min)"],
-  ["Мощность Bluetooth","BLE TX power"], ["Режимы","Modes"],
-  ["глубокий сон EM2 (экономия батареи)","deep sleep EM2 (battery saver)"],
-  ["температуру для экрана брать с датчика панели","use panel's own temperature sensor"],
-  ["повернуть экран на 180° (метка в корпусе)","rotate screen 180°"],
-  ["NFC-касание","NFC tap"], ["касание телефоном листает слайд","phone tap advances slide"], ["Батарея","Battery"],
-  ["Применить и сохранить в метке","Save settings to tag"], ["Прочитать из метки","Read from tag"],
-  ["Экран","Screen"], ["Управление","Control"], ["Следующий слайд","Next slide"], ["Заставка","Splash"], ["Перезагрузить метку","Reboot tag"],
-  ["Заливка:","Fill:"], ["Чёрный","Black"], ["Белый","White"], ["Жёлтый","Yellow"], ["Красный","Red"],
-  ["Очистка:","Clean:"], ["Чёрный + белый","Black + white"], ["Полный цикл (~2 мин)","Full cycle (~2 min)"],
-  ["Обновление прошивки по воздуху (OTA)","Over-the-air firmware update (OTA)"],
-  ["Выбрать sesoid.bin…","Choose sesoid.bin…"], ["файл не выбран","no file selected"], ["Обновить прошивку по воздуху","Upload OTA firmware"],
-  ["Железо метки","Tag hardware"], ["Прочитать","Read"], ["уникальный ID виден только здесь; не публикуйте его","unique ID is shown locally only; do not publish"],
-  ["нажмите «Прочитать»","press Read"],
-  ["Запись в NFC-метку","Write NFC tag"], ["Что записать:","Record type:"], ["ссылка","link"], ["текст","text"], ["Wi‑Fi (подключение к сети)","Wi-Fi network"],
-  ["Записать в чип","Write to chip"], ["Диагностика, резервная копия и снятие блокировки","Diagnostics, backup & lock removal"],
-  ["показывать серийные данные (не публиковать)","show serial bytes (do not publish)"],
-  ["Прочитать чип","Read chip"], ["Выключить","Switch off"], ["Показать отчёт","Show report"],
-  ["Копия и блокировка","Backup & lock"], ["Сохранить копию чипа","Save chip backup"], ["Скачать копию (.bin)","Download backup (.bin)"],
-  ["Вернуть запись из копии","Restore from backup"], ["Снять блокировку записи","Clear write lock"],
-  ["Очистить","Clear"], ["Скопировать","Copy"],
-]);
+/* ===== КОНВЕРТЕР 4 ЦВЕТОВ ===== */
+const PALETTES = {
+  ideal: { name: 'Идеальная (максимальная насыщенность)', c: [[0, 0, 0], [255, 255, 255], [255, 236, 0], [255, 0, 0]] },
+  panel: { name: 'Реальная панель (по калибровочному снимку)', c: [[24, 20, 19], [231, 231, 231], [231, 164, 30], [180, 111, 123]] },
+  custom: { name: 'Своя', c: [[0, 0, 0], [255, 255, 255], [255, 236, 0], [255, 0, 0]] }
+};
+const ALGOS = { none: 'Нет (ближайший цвет)', fs: 'Флойд — Стейнберг', jjn: 'Джарвис — Джудис — Нинке', stucki: 'Штуки', burkes: 'Беркс', atkinson: 'Аткинсон (мягкий, светлые тона)', sierralite: 'Sierra Lite', bayer4: 'Упорядоченный Байер 4×4', bayer8: 'Упорядоченный Байер 8×8', noise: 'Шум (интерлейс-градиент)' };
+const KERNELS = {
+  fs: { d: 16, k: [[1, 0, 7], [-1, 1, 3], [0, 1, 5], [1, 1, 1]] },
+  jjn: { d: 48, k: [[1, 0, 7], [2, 0, 5], [-2, 1, 3], [-1, 1, 5], [0, 1, 7], [1, 1, 5], [2, 1, 3], [-2, 2, 1], [-1, 2, 3], [0, 2, 5], [1, 2, 3], [2, 2, 1]] },
+  stucki: { d: 42, k: [[1, 0, 8], [2, 0, 4], [-2, 1, 2], [-1, 1, 4], [0, 1, 8], [1, 1, 4], [2, 1, 2], [-2, 2, 1], [-1, 2, 2], [0, 2, 4], [1, 2, 2], [2, 2, 1]] },
+  burkes: { d: 32, k: [[1, 0, 8], [2, 0, 4], [-2, 1, 2], [-1, 1, 4], [0, 1, 8], [1, 1, 4], [2, 1, 2]] },
+  atkinson: { d: 8, k: [[1, 0, 1], [2, 0, 1], [-1, 1, 1], [0, 1, 1], [1, 1, 1], [0, 2, 1]] },
+  sierralite: { d: 4, k: [[1, 0, 2], [-1, 1, 1], [0, 1, 1]] }
+};
+const BAYER4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+const BAYER8 = (() => { const m = new Array(64); for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) { let v = 0, xx = x, yy = y; for (let b = 0; b < 3; b++) { v = v << 2 | ((xx & 1) ^ (yy & 1)) << 1 | (yy & 1); xx >>= 1; yy >>= 1; } m[y * 8 + x] = v; } return m; })();
+const PRESETS = {
+  vivid: { label: 'Насыщенно', note: 'Максимально яркие цвета для рисунков, постеров и ярких фото.', v: { pal: 'ideal', sat: 230, contrast: 22, bright: 0, gamma: 1, sharp: 20, auto: true, algo: 'fs', strength: 85, dgain: 100, serp: true, dist: 'lab', en: [true, true, true, true] } },
+  photo: { label: 'Фото', note: 'Нейтральная передача тонов с калиброванной палитрой панели.', v: { pal: 'panel', sat: 130, contrast: 8, bright: 0, gamma: 1, sharp: 10, auto: true, algo: 'fs', strength: 100, dgain: 100, serp: true, dist: 'lab', en: [true, true, true, true] } },
+  graphic: { label: 'Графика / текст', note: 'Чёткие края без дизеринга.', v: { pal: 'ideal', sat: 200, contrast: 30, bright: 0, gamma: 1, sharp: 0, auto: false, algo: 'none', strength: 100, dgain: 0, serp: false, dist: 'lab', en: [true, true, true, true] } },
+  exact: { label: 'Как есть', note: 'Пиксель в пиксель для готовых 4-цветных картинок.', v: { pal: 'ideal', sat: 100, contrast: 0, bright: 0, gamma: 1, sharp: 0, auto: false, algo: 'none', strength: 100, dgain: 0, serp: false, dist: 'rgb', en: [true, true, true, true] } },
+  mono: { label: 'Чёрно-белое', note: 'Только чёрный и белый: максимальная чёткость.', v: { pal: 'panel', sat: 100, contrast: 10, bright: 0, gamma: 1, sharp: 15, auto: true, algo: 'atkinson', strength: 100, dgain: 100, serp: true, dist: 'rgb', en: [true, true, false, false] } },
+  retro: { label: 'Ретро-растр', note: 'Упорядоченный дизеринг Байера.', v: { pal: 'ideal', sat: 180, contrast: 15, bright: 0, gamma: 1, sharp: 0, auto: true, algo: 'bayer8', strength: 100, dgain: 100, serp: false, dist: 'lab', en: [true, true, true, true] } }
+};
+const DEF = { fit: 'cover', bg: 0, zoom: 1, panX: 0, panY: 0, rot: 0, flipH: false, flipV: false, orient: 'left', bright: 0, contrast: 22, gamma: 1, sat: 230, sharp: 20, auto: true, pal: 'ideal', dist: 'lab', algo: 'fs', strength: 85, dgain: 100, serp: true, en: [true, true, true, true], cust: PALETTES.custom.c.map(c => c.slice()), simPanel: false, scale: 'fit', preset: 'vivid' };
+const P = Object.assign({}, DEF, lsGet('gs.params', {}));
+P.en = (P.en || DEF.en).slice(0, 4); P.cust = (P.cust || DEF.cust).map(c => c.slice());
 
-let lang = 'ru';
-try { lang = localStorage.getItem('gs.lang') || ''; } catch (e) {}
-if (lang !== 'ru' && lang !== 'en') lang = /^ru|^be|^uk/i.test(navigator.language || '') ? 'ru' : 'en';
-const TT = s => (lang === 'en' && EN_JS.has(s)) ? EN_JS.get(s) : s;
-const i18nOrig = new WeakMap();
-function i18nNode(n) {
-  if (n.nodeType === 3) {
-    let o = i18nOrig.get(n);
-    if (o === undefined) { if (!/[А-Яа-яЁё]/.test(n.nodeValue)) return; o = n.nodeValue; i18nOrig.set(n, o); }
-    if (lang !== 'en') { n.nodeValue = o; return; }
-    const v = EN_HTML.get(o.replace(/\s+/g, ' ').trim());
-    if (v !== undefined) n.nodeValue = o.match(/^\s*/)[0] + v + o.match(/\s*$/)[0];
-  } else if (n.nodeType === 1 && n.tagName !== 'SCRIPT' && n.tagName !== 'STYLE') {
-    for (const a of ['title', 'placeholder', 'aria-label']) {
-      if (!n.hasAttribute(a)) continue;
-      let o = i18nOrig.get(n) || {};
-      if (o[a] === undefined) { if (!/[А-Яа-яЁё]/.test(n.getAttribute(a))) continue; o[a] = n.getAttribute(a); i18nOrig.set(n, o); }
-      const v = lang === 'en' ? EN_HTML.get(o[a].replace(/\s+/g, ' ').trim()) : o[a];
-      if (v !== undefined) n.setAttribute(a, v);
+const CTRL = {
+  'c-frame': [
+    { k: 'fit', t: 'sel', l: 'Вписывание', o: { cover: 'Заполнить (обрезать лишнее)', contain: 'Вписать целиком (поля)', stretch: 'Растянуть' } },
+    { k: 'bg', t: 'sel', l: 'Цвет полей', o: { 0: 'Чёрный', 1: 'Белый', 2: 'Жёлтый', 3: 'Красный' } },
+    { k: 'zoom', t: 'rng', l: 'Масштаб', min: 0.3, max: 6, step: 0.01, f: v => v.toFixed(2) + '×' },
+    { k: 'orient', t: 'sel', l: 'Шлейф (FPC)', o: { left: 'слева (как у заставки)', right: 'справа' } }
+  ],
+  'c-tone': [
+    { k: 'sat', t: 'rng', l: 'Насыщенность', min: 0, max: 400, step: 1, f: v => v + '%' },
+    { k: 'contrast', t: 'rng', l: 'Контраст', min: -100, max: 100, step: 1, f: v => (v > 0 ? '+' : '') + v },
+    { k: 'bright', t: 'rng', l: 'Яркость', min: -100, max: 100, step: 1, f: v => (v > 0 ? '+' : '') + v },
+    { k: 'gamma', t: 'rng', l: 'Гамма', min: 0.4, max: 2.5, step: 0.01, f: v => v.toFixed(2) },
+    { k: 'sharp', t: 'rng', l: 'Резкость', min: 0, max: 100, step: 1, f: v => v + '%' },
+    { k: 'auto', t: 'chk', l: 'Авто-уровни', txt: 'растянуть тона по гистограмме' }
+  ],
+  'c-pal': [
+    { k: 'pal', t: 'sel', l: 'Палитра', o: Object.fromEntries(Object.entries(PALETTES).map(([k, v]) => [k, v.name])) },
+    { k: 'dist', t: 'sel', l: 'Выбор цвета', o: { lab: 'Лаб (как видит глаз)', rgb: 'RGB в линейном свете' } }
+  ],
+  'c-dith': [
+    { k: 'algo', t: 'sel', l: 'Алгоритм', o: ALGOS },
+    { k: 'strength', t: 'rng', l: 'Сила', min: 0, max: 100, step: 1, f: v => v + '%' },
+    { k: 'dgain', t: 'rng', l: 'Растискивание', min: 0, max: 100, step: 1, f: v => v + '%' },
+    { k: 'serp', t: 'chk', l: 'Змейкой', txt: 'менять направление строк' }
+  ],
+  'c-view': [
+    { k: 'simPanel', t: 'chk', l: 'Цвета панели', txt: 'показывать как на реальной панели' },
+    { k: 'scale', t: 'sel', l: 'Масштаб экрана', o: { fit: 'По ширине окна', one: '1 : 1' } }
+  ]
+};
+const ctlEls = {};
+function buildControls() {
+  for (const [box, list] of Object.entries(CTRL)) {
+    const root = $(box); root.textContent = '';
+    for (const c of list) {
+      const d = document.createElement('div'); d.className = 'ctl' + (c.t === 'rng' ? '' : ' sel');
+      const lab = document.createElement('span'); lab.textContent = TT(c.l); d.appendChild(lab);
+      let el, out = null;
+      if (c.t === 'rng') { el = document.createElement('input'); el.type = 'range'; el.min = c.min; el.max = c.max; el.step = c.step; out = document.createElement('output'); }
+      else if (c.t === 'sel') { el = document.createElement('select'); for (const [v, t] of Object.entries(c.o)) { const o = document.createElement('option'); o.value = v; o.textContent = TT(t); el.appendChild(o); } }
+      else { const w = document.createElement('label'); el = document.createElement('input'); el.type = 'checkbox'; w.appendChild(el); w.appendChild(document.createTextNode(' ' + TT(c.txt))); d.appendChild(w); }
+      if (c.t !== 'chk') d.appendChild(el);
+      if (out) d.appendChild(out);
+      el.addEventListener('input', () => { let v = c.t === 'chk' ? el.checked : c.t === 'rng' ? +el.value : el.value; if (c.k === 'bg') v = +v; P[c.k] = v; if (out) out.textContent = c.f(v); if (c.k === 'pal') drawPalSw(); P.preset = ''; markPreset(); schedule(); saveParams(); });
+      ctlEls[c.k] = { c, el, out }; root.appendChild(d);
     }
-    for (const c of n.childNodes) i18nNode(c);
   }
 }
+function writeCtls() {
+  for (const { c, el, out } of Object.values(ctlEls)) { const v = P[c.k]; if (c.t === 'chk') el.checked = !!v; else el.value = String(v); if (out) out.textContent = c.f(+v); }
+  drawPalSw(); markPreset();
+}
+function markPreset() {
+  for (const b of $('presets').children) b.classList.toggle('p', b.dataset.k === P.preset);
+  $('presetNote').textContent = P.preset && PRESETS[P.preset] ? TT(PRESETS[P.preset].note) : TT('Настройки изменены вручную.');
+}
+function buildPresets() {
+  const r = $('presets'); r.textContent = '';
+  for (const [k, p] of Object.entries(PRESETS)) { const b = document.createElement('button'); b.textContent = TT(p.label); b.dataset.k = k; b.onclick = () => { Object.assign(P, JSON.parse(JSON.stringify(p.v)), { preset: k }); writeCtls(); schedule(); saveParams(); }; r.appendChild(b); }
+}
+function curPalette() { return P.pal === 'custom' ? P.cust : PALETTES[P.pal].c; }
+function drawPalSw() {
+  const r = $('palsw'); r.textContent = '';
+  const names = [TT('Чёрный'), TT('Белый'), TT('Жёлтый'), TT('Красный')], pal = curPalette();
+  for (let i = 0; i < 4; i++) {
+    const w = document.createElement('label'); w.className = 'sub';
+    const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = P.en[i]; cb.title = TT('использовать цвет');
+    cb.onchange = () => { P.en[i] = cb.checked; if (P.en.filter(Boolean).length < 2) { P.en[i] = true; cb.checked = true; toast(TT('Нужно оставить хотя бы два цвета')); } P.preset = ''; markPreset(); schedule(); saveParams(); };
+    const col = document.createElement('input'); col.type = 'color'; col.value = '#' + pal[i].map(x => x.toString(16).padStart(2, '0')).join('');
+    col.onchange = () => { P.cust = P.pal === 'custom' ? P.cust : pal.map(c => c.slice()); P.pal = 'custom'; P.cust[i] = [1, 3, 5].map(o => parseInt(col.value.substr(o, 2), 16)); ctlEls.pal.el.value = 'custom'; P.preset = ''; markPreset(); drawPalSw(); schedule(); saveParams(); };
+    w.append(cb, col, document.createTextNode(names[i])); r.appendChild(w);
+  }
+}
+function saveParams() { lsSet('gs.params', Object.assign({}, P)); }
+$('bResetParams').onclick = () => { Object.assign(P, JSON.parse(JSON.stringify(DEF))); writeCtls(); schedule(); saveParams(); toast(TT('Параметры сброшены')); };
 
-const W = 720, H = 256, FRAME = 46080, OTA_APP_ADDR = 0x06000, OTA_STAGE_ADDR = 0x22000, OTA_MAX = 114688;
-const $ = id => document.getElementById(id);
-const sleep = ms => new Promise(r => setTimeout(r, ms));
-const hex = a => Array.from(a, x => x.toString(16).padStart(2, '0')).join(' ');
-const u32 = (a, o = 0) => (a[o] | a[o + 1] << 8 | a[o + 2] << 16 | a[o + 3] << 24) >>> 0;
-const u16 = (a, o = 0) => a[o] | a[o + 1] << 8;
-const le32 = v => [v & 255, v >>> 8 & 255, v >>> 16 & 255, v >>> 24 & 255];
-const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
-const logEl = $('log');
-function log(s) { const t = new Date().toLocaleTimeString(); logEl.textContent += t + '  ' + s + '\n'; logEl.scrollTop = logEl.scrollHeight; }
-let toastT = 0;
-function toast(s) { const e = $('toast'); e.textContent = s; e.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => e.classList.remove('show'), 3200); log(s); }
-const CT = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
-function crc32(buf) { let c = 0xFFFFFFFF; for (let i = 0; i < buf.length; i++) c = CT[(c ^ buf[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
-const h8 = v => v.toString(16).padStart(8, '0');
-function lsGet(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }
-function lsSet(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
-function download(blob, name) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }
+const pv = $('pv'), pctx = pv.getContext('2d', { willReadFrequently: true });
+const base = document.createElement('canvas'); base.width = W; base.height = H; const bctx = base.getContext('2d', { willReadFrequently: true });
+let src = null, srcName = '', lastIdx = null, lastFrame = null, convBusy = false, convAgain = false, exactOnce = false;
+
+function setSource(img, name, asExact) {
+  src = img; srcName = name || TT('картинка'); exactOnce = !!asExact;
+  P.zoom = 1; P.panX = 0; P.panY = 0; P.rot = 0; P.flipH = false; P.flipV = false;
+  ctlEls.zoom.el.value = 1; ctlEls.zoom.out.textContent = '1.00×';
+  $('srcName').textContent = srcName + ' · ' + (img.width || img.naturalWidth) + '×' + (img.height || img.naturalHeight);
+  $('pvhint').style.display = 'none';
+  schedule();
+}
+async function loadFile(f) {
+  if (!f) return;
+  try { const bmp = await createImageBitmap(f); setSource(bmp, f.name); log(TT('загружена картинка ') + f.name + ' (' + bmp.width + '×' + bmp.height + ')'); }
+  catch (e) { toast(TT('Не удалось открыть картинку: ') + e.message); }
+}
+function renderBase() {
+  const bgc = PALETTES.ideal.c[P.bg];
+  bctx.setTransform(1, 0, 0, 1, 0, 0); bctx.fillStyle = 'rgb(' + bgc.join(',') + ')'; bctx.fillRect(0, 0, W, H);
+  if (!src) return;
+  const iw = src.width || src.naturalWidth, ih = src.height || src.naturalHeight, sw = P.rot % 180 ? ih : iw, sh = P.rot % 180 ? iw : ih;
+  let sx, sy;
+  if (P.fit === 'stretch') { sx = W / sw * P.zoom; sy = H / sh * P.zoom; }
+  else { const s = (P.fit === 'cover' ? Math.max(W / sw, H / sh) : Math.min(W / sw, H / sh)) * P.zoom; sx = sy = s; }
+  bctx.imageSmoothingEnabled = !exactOnce; bctx.imageSmoothingQuality = 'high';
+  bctx.translate(W / 2 + P.panX, H / 2 + P.panY); bctx.scale(sx, sy); bctx.rotate(P.rot * Math.PI / 180); bctx.scale(P.flipH ? -1 : 1, P.flipV ? -1 : 1);
+  bctx.drawImage(src, -iw / 2, -ih / 2);
+  bctx.setTransform(1, 0, 0, 1, 0, 0);
+}
+function tone(data) {
+  const N = W * H, out = new Float32Array(N * 3);
+  if (exactOnce) { for (let i = 0; i < N; i++) { out[i * 3] = data[i * 4]; out[i * 3 + 1] = data[i * 4 + 1]; out[i * 3 + 2] = data[i * 4 + 2]; } return out; }
+  let lo = 0, hi = 255;
+  if (P.auto) {
+    const hist = new Uint32Array(256);
+    for (let i = 0; i < N; i++) hist[(0.2126 * data[i * 4] + 0.7152 * data[i * 4 + 1] + 0.0722 * data[i * 4 + 2]) | 0]++;
+    let acc = 0; const a = N * 0.005, b = N * 0.995;
+    for (let v = 0; v < 256; v++) { acc += hist[v]; if (acc >= a) { lo = v; break; } }
+    acc = 0; for (let v = 0; v < 256; v++) { acc += hist[v]; if (acc >= b) { hi = v; break; } }
+    if (hi - lo < 24) { lo = 0; hi = 255; }
+  }
+  const ls = 255 / (hi - lo), cf = (259 * (P.contrast + 255)) / (255 * (259 - P.contrast)), bo = P.bright * 2.55, ig = 1 / P.gamma, sat = P.sat / 100;
+  const gl = new Float32Array(256); for (let i = 0; i < 256; i++) gl[i] = 255 * Math.pow(i / 255, ig);
+  for (let i = 0; i < N; i++) {
+    let r = data[i * 4], g = data[i * 4 + 1], b = data[i * 4 + 2];
+    if (P.auto) { r = (r - lo) * ls; g = (g - lo) * ls; b = (b - lo) * ls; }
+    r = gl[clamp((cf * (r + bo - 128) + 128) | 0, 0, 255)];
+    g = gl[clamp((cf * (g + bo - 128) + 128) | 0, 0, 255)];
+    b = gl[clamp((cf * (b + bo - 128) + 128) | 0, 0, 255)];
+    const y = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    out[i * 3] = clamp(y + (r - y) * sat, 0, 255); out[i * 3 + 1] = clamp(y + (g - y) * sat, 0, 255); out[i * 3 + 2] = clamp(y + (b - y) * sat, 0, 255);
+  }
+  if (P.sharp > 0) {
+    const amt = P.sharp / 100 * 1.4, tmp = new Float32Array(N * 3), cp = new Float32Array(out);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) for (let c = 0; c < 3; c++) {
+      const xm = x > 0 ? x - 1 : x, xp = x < W - 1 ? x + 1 : x; tmp[(y * W + x) * 3 + c] = (cp[(y * W + xm) * 3 + c] + cp[(y * W + x) * 3 + c] + cp[(y * W + xp) * 3 + c]) / 3;
+    }
+    for (let y = 0; y < H; y++) { const ym = y > 0 ? y - 1 : y, yp = y < H - 1 ? y + 1 : y; for (let x = 0; x < W; x++) for (let c = 0; c < 3; c++) {
+      const bl = (tmp[(ym * W + x) * 3 + c] + tmp[(y * W + x) * 3 + c] + tmp[(yp * W + x) * 3 + c]) / 3, o = (y * W + x) * 3 + c;
+      out[o] = clamp(cp[o] + amt * (cp[o] - bl), 0, 255);
+    } }
+  }
+  return out;
+}
+const LIN = (() => { const t = new Float32Array(1024); for (let i = 0; i < 1024; i++) { const v = i / 1023; t[i] = v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); } return t; })();
+const lin8 = v => LIN[(v * (1023 / 255) + 0.5) | 0];
+const fcb = t => t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116;
+function lab(r, g, b, o) {
+  const fx = fcb((0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.95047), fy = fcb(0.2126 * r + 0.7152 * g + 0.0722 * b), fz = fcb((0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.08883);
+  o[0] = 116 * fy - 16; o[1] = 500 * (fx - fy); o[2] = 200 * (fy - fz);
+}
+const DG_F = [0, 0.035, 0.103, 0.188, 0.309, 0.510, 0.703, 0.849, 1];
+function dgInv(t) { if (t <= 0) return 0; for (let i = 0; i < 8; i++) if (t <= DG_F[i + 1]) return (i + (t - DG_F[i]) / (DG_F[i + 1] - DG_F[i])) / 8; return 1; }
+function dotgain(adj, s) {
+  if (!s) return adj;
+  const k = s / 100, N = W * H, out = new Float32Array(adj.length), ienc = v => 255 * (v <= 0.0031308 ? 12.92 * v : 1.055 * Math.pow(v, 1 / 2.4) - 0.055);
+  for (let i = 0; i < N; i++) {
+    const r = lin8(adj[i * 3]), g = lin8(adj[i * 3 + 1]), b = lin8(adj[i * 3 + 2]), L = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    if (L < 1e-5) { out[i * 3] = adj[i * 3]; out[i * 3 + 1] = adj[i * 3 + 1]; out[i * 3 + 2] = adj[i * 3 + 2]; continue; }
+    const sc = (L + k * (dgInv(L) - L)) / L;
+    out[i * 3] = ienc(Math.min(1, r * sc)); out[i * 3 + 1] = ienc(Math.min(1, g * sc)); out[i * 3 + 2] = ienc(Math.min(1, b * sc));
+  }
+  return out;
+}
+function quantize(adj) {
+  const algo = exactOnce ? 'none' : P.algo, pal = exactOnce ? PALETTES.ideal.c : curPalette(), en = exactOnce ? [true, true, true, true] : P.en;
+  adj = dotgain(adj, algo === 'none' ? 0 : P.dgain);
+  const N = W * H, idx = new Uint8Array(N), pl = pal.map(c => [lin8(c[0]), lin8(c[1]), lin8(c[2])]), pLab = pl.map(c => { const o = [0, 0, 0]; lab(c[0], c[1], c[2], o); return o; });
+  const cand = [0, 1, 2, 3].filter(i => en[i]), useLab = !exactOnce && P.dist === 'lab', tmp = [0, 0, 0];
+  function nearest(r, g, b) {
+    let best = cand[0], bd = 1e30;
+    if (useLab) { lab(r, g, b, tmp); for (const i of cand) { const d0 = tmp[0] - pLab[i][0], d1 = tmp[1] - pLab[i][1], d2 = tmp[2] - pLab[i][2], d = d0 * d0 + d1 * d1 + d2 * d2; if (d < bd) { bd = d; best = i; } } }
+    else for (const i of cand) { const d0 = r - pl[i][0], d1 = g - pl[i][1], d2 = b - pl[i][2], d = 0.3 * d0 * d0 + 0.59 * d1 * d1 + 0.11 * d2 * d2; if (d < bd) { bd = d; best = i; } }
+    return best;
+  }
+  const str = P.strength / 100;
+  if (algo === 'none') {
+    for (let i = 0; i < N; i++) idx[i] = nearest(lin8(adj[i * 3]), lin8(adj[i * 3 + 1]), lin8(adj[i * 3 + 2]));
+  } else if (algo === 'bayer4' || algo === 'bayer8' || algo === 'noise') {
+    const spread = 0.55 * str;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const i = y * W + x; let t;
+      if (algo === 'bayer4') t = (BAYER4[(y & 3) * 4 + (x & 3)] + 0.5) / 16 - 0.5;
+      else if (algo === 'bayer8') t = (BAYER8[(y & 7) * 8 + (x & 7)] + 0.5) / 64 - 0.5;
+      else { const f = 0.06711056 * x + 0.00583715 * y; t = (52.9829189 * (f - Math.floor(f))) % 1 - 0.5; }
+      const o = t * spread * 255;
+      idx[i] = nearest(lin8(clamp(adj[i * 3] + o, 0, 255)), lin8(clamp(adj[i * 3 + 1] + o, 0, 255)), lin8(clamp(adj[i * 3 + 2] + o, 0, 255)));
+    }
+  } else {
+    const K = KERNELS[algo], lin = new Float32Array(N * 3);
+    for (let i = 0; i < N * 3; i++) lin[i] = lin8(adj[i]);
+    for (let y = 0; y < H; y++) {
+      const rev = P.serp && (y & 1);
+      for (let s = 0; s < W; s++) {
+        const x = rev ? W - 1 - s : s, i = y * W + x, o = i * 3;
+        const r = clamp(lin[o], 0, 1), g = clamp(lin[o + 1], 0, 1), b = clamp(lin[o + 2], 0, 1);
+        const k = nearest(r, g, b); idx[i] = k;
+        const er = (r - pl[k][0]) * str / K.d, eg = (g - pl[k][1]) * str / K.d, eb = (b - pl[k][2]) * str / K.d;
+        for (const [dx, dy, w] of K.k) {
+          const xx = x + (rev ? -dx : dx), yy = y + dy;
+          if (xx < 0 || xx >= W || yy >= H) continue;
+          const q = (yy * W + xx) * 3; lin[q] += er * w; lin[q + 1] += eg * w; lin[q + 2] += eb * w;
+        }
+      }
+    }
+  }
+  return idx;
+}
+function drawOut(idx) {
+  const pal = P.simPanel ? PALETTES.panel.c : curPalette(), img = pctx.createImageData(W, H), d = img.data;
+  for (let i = 0; i < W * H; i++) { const c = pal[idx[i]]; d[i * 4] = c[0]; d[i * 4 + 1] = c[1]; d[i * 4 + 2] = c[2]; d[i * 4 + 3] = 255; }
+  pctx.putImageData(img, 0, 0);
+  pv.style.width = P.scale === 'one' ? W + 'px' : '100%'; $('pvwrap').style.overflow = P.scale === 'one' ? 'auto' : 'hidden';
+}
+function buildFrame(idx, orient) {
+  const f = new Uint8Array(FRAME);
+  for (let line = 0; line < W; line++) for (let p = 0; p < H; p++) {
+    const u = orient === 'left' ? line : W - 1 - line, v = orient === 'left' ? H - 1 - p : p;
+    f[line * 64 + (p >> 2)] |= idx[v * W + u] << (6 - 2 * (p & 3));
+  }
+  return f;
+}
+function frameToIdx(frame, orient) {
+  const idx = new Uint8Array(W * H);
+  for (let line = 0; line < W; line++) for (let p = 0; p < H; p++) {
+    const u = orient === 'left' ? line : W - 1 - line, v = orient === 'left' ? H - 1 - p : p;
+    idx[v * W + u] = (frame[line * 64 + (p >> 2)] >> (6 - 2 * (p & 3))) & 3;
+  }
+  return idx;
+}
+function idxToCanvas(idx, palette, w = W, h = H) {
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const c = cv.getContext('2d'), img = c.createImageData(W, H), d = img.data;
+  for (let i = 0; i < W * H; i++) { const p = palette[idx[i]]; d[i * 4] = p[0]; d[i * 4 + 1] = p[1]; d[i * 4 + 2] = p[2]; d[i * 4 + 3] = 255; }
+  c.putImageData(img, 0, 0);
+  if (w === W) return cv;
+  const s = document.createElement('canvas'); s.width = w; s.height = h; const sc = s.getContext('2d'); sc.imageSmoothingQuality = 'high'; sc.drawImage(cv, 0, 0, w, h); return s;
+}
+let schT = 0;
+function schedule() { clearTimeout(schT); schT = setTimeout(convert, 90); }
+async function convert() {
+  if (convBusy) { convAgain = true; return; }
+  convBusy = true;
+  try {
+    const t0 = performance.now();
+    renderBase();
+    const adj = tone(bctx.getImageData(0, 0, W, H).data);
+    await sleep(0);
+    const idx = quantize(adj);
+    lastIdx = idx; lastFrame = buildFrame(idx, P.orient);
+    drawOut(idx);
+    const cnt = [0, 0, 0, 0]; for (let i = 0; i < idx.length; i++) cnt[idx[i]]++;
+    const pal = curPalette(), nm = [TT('чёрный'), TT('белый'), TT('жёлтый'), TT('красный')];
+    $('stat').innerHTML = cnt.map((c, i) => '<span><span class="sw" style="background:rgb(' + pal[i].join(',') + ')"></span>' + nm[i] + ' ' + (100 * c / idx.length).toFixed(1) + '%</span>').join('') + TT('<span>расчёт ') + (performance.now() - t0).toFixed(0) + TT(' мс</span>');
+    $('cvInfo').textContent = TT('кадр ') + FRAME + TT(' Б, CRC ') + h8(crc32(lastFrame));
+    $('bPng').disabled = $('bBin').disabled = !src;
+    updateUpButtons();
+  } catch (e) { log(TT('ошибка конвертера: ') + e.message); }
+  convBusy = false;
+  if (convAgain) { convAgain = false; schedule(); }
+}
+
 function demoImage() {
   const c = document.createElement('canvas'); c.width = 1440; c.height = 512; const x = c.getContext('2d');
   const g = x.createLinearGradient(0, 0, 1440, 512); g.addColorStop(0, '#0a1f6b'); g.addColorStop(.45, '#c4308b'); g.addColorStop(.75, '#ff7a1a'); g.addColorStop(1, '#ffe14d'); x.fillStyle = g; x.fillRect(0, 0, 1440, 512);
@@ -711,7 +841,6 @@ $('bFlipV').onclick = () => { P.flipV = !P.flipV; schedule(); };
 $('bView').onclick = () => { P.zoom = 1; P.panX = 0; P.panY = 0; ctlEls.zoom.el.value = 1; ctlEls.zoom.out.textContent = '1.00×'; schedule(); };
 $('bPng').onclick = () => pv.toBlob(b => download(b, 'gecko-slide.png'));
 $('bBin').onclick = () => { if (lastFrame) download(new Blob([lastFrame]), 'slide-frame-' + h8(crc32(lastFrame)) + '.bin'); };
-
 /* ===== БИБЛИОТЕКА (IndexedDB) ===== */
 const LIB = {
   db: null, mem: new Map(),
@@ -725,6 +854,7 @@ const LIB = {
   async put(rec) { this.mem.set(rec.slot, rec); if (this.db) try { await this.tx('readwrite', st => st.put(rec)); } catch (e) {} },
   async del(s) { this.mem.delete(s); if (this.db) try { await this.tx('readwrite', st => st.delete(s)); } catch (e) {} }
 };
+
 /* ===== BLUETOOTH ===== */
 const SVC = '53455300-0300-4f45-5000-534c49444500', RXC = '53455301-0300-4f45-5000-534c49444500', TXC = '53455302-0300-4f45-5000-534c49444500';
 let dev = null, rx = null, tx = null, queue = [], waiter = null, stopFlag = false, busy = false;
@@ -740,11 +870,12 @@ function onNotify(e) {
 function wait(ms) { return new Promise(res => { const t = setTimeout(() => { waiter = null; res(false); }, ms); waiter = () => { clearTimeout(t); res(true); }; }); }
 async function expect(pred, ms) {
   const t0 = performance.now();
-  for (;;) { while (queue.length) { const a = queue.shift(); if (pred(a)) return a; } const left = ms - (performance.now() - t0); if (left <= 0) return null; await wait(left); }
+  for (;;) { while (queue.length) { const a = queue.shift(); if (pred(a)) return a; } if (!connected()) return null; const left = ms - (performance.now() - t0); if (left <= 0) return null; await wait(left); }
 }
 async function send(arr, resp) { const v = new Uint8Array(arr); if (resp) await rx.writeValueWithResponse(v); else await rx.writeValueWithoutResponse(v); }
 async function sendRetry(arr, resp) {
-  for (let i = 0; i < 5; i++) { try { await send(arr, resp); return; } catch (e) { await sleep(20 * (i + 1)); } }
+  for (let i = 0; i < 5; i++) { if (!connected()) throw new Error('disconnected'); try { await send(arr, resp); return; } catch (e) { await sleep(20 * (i + 1)); } }
+  if (!connected()) throw new Error('disconnected');
   await send(arr, resp);
 }
 const cmd = (arr, what) => sendRetry(arr, true).catch(e => { log((what || 'cmd') + ': ' + e.message); toast(TT('ошибка подключения: ') + e.message); });
@@ -820,7 +951,7 @@ async function reconnect() {
   try { log(TT('переподключаюсь к ') + dev.name + ' ...'); await openGatt(dev); }
   catch (e) { toast(TT('Не удалось подключиться: ') + (e.message || e)); }
 }
-function onDisc() { log(TT('соединение закрыто')); setConn(false); }
+function onDisc() { stopFlag = true; if (waiter) { const w = waiter; waiter = null; w(); } log(TT('соединение закрыто')); setConn(false); }
 function setConn(on) {
   $('connPill').classList.toggle('on', on); $('connTxt').textContent = on ? TT('подключено: ') + (dev ? dev.name : '') : TT('не подключено');
   $('bConn').disabled = $('bConnAll').disabled = on; $('bDisc').disabled = !on;
@@ -914,6 +1045,7 @@ $('bSplash').onclick = () => cmd([0x39]);
 document.querySelectorAll('.fill').forEach(b => b.onclick = () => cmd([0x38, +b.dataset.c]));
 $('bReboot').onclick = () => { if (confirm(TT('Перезагрузить метку?'))) cmd([0x36, 0xA5]); };
 $('bHw').onclick = async () => { tag.hw = {}; renderHw(); await cmd([0x37], 'hw'); };
+
 /* ===== НАСТРОЙКИ ===== */
 const INTERVALS = [1, 2, 5, 10, 15, 30, 60, 120, 180, 360, 720, 1440], TXS = [-20, -15, -10, -5, 0, 3, 6, 10];
 function buildCfgUi() {
@@ -938,10 +1070,10 @@ function fillCfg() {
   $('cNfcInfo').textContent = c.nfc === undefined ? '' : 'taps: ' + c.taps;
 }
 function renderHwLine() {
-  const el = $('hwLine'), known = Object.keys(tag.slots).length;
+  const el = $('hwLine'), known = tag.slots.slice(1).filter(Boolean).length;
   el.hidden = !connected(); if (el.hidden) return;
   let t = TT('Процессор 38,4 МГц');
-  if (known >= 10) { const used = Object.values(tag.slots).filter(x => x && x.valid).length; t += TT(' · флеш для слайдов: занято ') + used + TT(' из 10 (') + used * 45 + TT(' КиБ), свободно ') + (10 - used) * 45 + TT(' КиБ из 450 КиБ'); }
+  if (known >= 10) { const used = tag.slots.slice(1).filter(x => x && x.valid).length; t += TT(' · флеш для слайдов: занято ') + used + TT(' из 10 (') + used * 45 + TT(' КиБ), свободно ') + (10 - used) * 45 + TT(' КиБ из 450 КиБ'); }
   el.textContent = t;
 }
 function renderHeadPills() {
@@ -968,7 +1100,9 @@ function sendCfgObj(c) {
 }
 $('bCfg').onclick = async () => {
   const c = tag.cfg || { mask: 0x7FE }, inter = $('cInt').value === 'c' ? clamp(+$('cIntCustom').value || 60, 1, 1440) : +$('cInt').value;
-  await sendCfgObj({ en: $('cEn').checked, mode: +$('cMode').value, interval: inter, mask: c.mask, temp: clamp(+$('cTemp').value || 0, -20, 60), tx: +$('cTx').value, nfc: $('cNfc').checked, clean: clamp(+$('cClean').value || 0, 0, 250), cleanMode: +$('cCleanMode').value, battLow: clamp(Math.round((+$('cBattLow').value * 1000 - 2000) / 10), 10, 200), battCrit: clamp(Math.round((+$('cBattCrit').value * 1000 - 2000) / 10), 5, 200), flags: ($('cDeep').checked ? 1 : 0) | ($('cTAuto').checked ? 4 : 0) | ($('cRot').checked ? 8 : 0) });
+  const bl = $('cBattLow').disabled ? undefined : clamp(Math.round((+$('cBattLow').value * 1000 - 2000) / 10), 10, 200);
+  const bc = $('cBattCrit').disabled ? undefined : clamp(Math.round((+$('cBattCrit').value * 1000 - 2000) / 10), 5, 200);
+  await sendCfgObj({ en: $('cEn').checked, mode: +$('cMode').value, interval: inter, mask: c.mask, temp: clamp(+$('cTemp').value || 0, -20, 60), tx: +$('cTx').value, nfc: $('cNfc').checked, clean: clamp(+$('cClean').value || 0, 0, 250), cleanMode: +$('cCleanMode').value, battLow: bl, battCrit: bc, flags: ($('cDeep').checked ? 1 : 0) | ($('cTAuto').checked ? 4 : 0) | ($('cRot').checked ? 8 : 0) });
   toast(TT('Настройки отправлены в метку'));
 };
 $('bCfgGet').onclick = () => cmd([0x35]);
@@ -1073,17 +1207,20 @@ async function uploadData(img, mode, slot, prog) {
     for (let attempt = 0; ; attempt++) {
       await sendRetry(mode === 1 ? [0x10, 1, ...le32(total), slot] : [0x10, 2, ...le32(total)], true);
       const a0 = await expect(a => a[0] === 0x90 || (a[0] === 0xB3 && a[1] === 0x10), 20000);
+      if (!connected()) throw new Error('disconnected');
       if (!a0) throw new Error('BEGIN timeout');
       if (a0[0] === 0xB3 && a0[2] === 4) throw new Error(TT(RES_TXT[4]));
       if (a0[1] === 0) break;
-      if (a0[1] === 1 && attempt < 8) { await sleep(4000); if (stopFlag) throw new Error('stopped'); continue; }
+      if (a0[1] === 1 && attempt < 8) { await sleep(4000); if (stopFlag) throw new Error(connected() ? 'stopped' : 'disconnected'); continue; }
       throw new Error('BEGIN error ' + hex(a0));
     }
     let base = 0, sent = 0, lastProgress = performance.now();
     while (base < pages) {
+      if (!connected()) throw new Error('disconnected');
       if (stopFlag) { await sendRetry([0x14], true); throw new Error('stopped'); }
       while (sent < pages && sent < base + 4) { await sendPage(sent); sent++; }
       const a = await expect(r => r[0] === 0x92 || r[0] === 0x93, 1500);
+      if (!connected()) throw new Error('disconnected');
       if (!a) { retried++; if (performance.now() - lastProgress > 20000) throw new Error('timeout 20s'); await sendRetry([0x12, base & 255, base >> 8], false); continue; }
       const p = a[1] | a[2] << 8;
       if (a[0] === 0x92 && a[3] === 0) { if (p === base) { base++; lastProgress = performance.now(); } }
@@ -1094,7 +1231,7 @@ async function uploadData(img, mode, slot, prog) {
     }
     let crc = null;
     for (let i = 0; i < 6 && !crc; i++) { await sendRetry([0x13], true); crc = await expect(r => r[0] === 0x94, 3000); }
-    if (!crc) throw new Error('END timeout');
+    if (!crc) throw new Error(connected() ? 'END timeout' : 'disconnected');
     const dt = (performance.now() - t0) / 1000, got = u32(crc, 2);
     return { ok: crc[1] === 0 && got === want && u32(crc, 6) === total, crc: got, want, dt, retried, total };
   } finally { busy = false; }
