@@ -17,6 +17,15 @@ jobs:
           echo "PROJ=$(dirname "$f")" >> "$GITHUB_ENV"
           echo "project folder: $(dirname "$f")"
 
+      - name: Run host tests
+        run: |
+          set -e
+          for sh in tests/host/build_*_test.sh; do
+            echo "=== Running $sh ==="
+            sh "$sh"
+          done
+          rm -f panel_cmds_*.log panel_image_*.bin
+
       # The builder image brings slc and the ARM compiler but no SDK. Clone the Gecko SDK without LFS files, then fetch
       # only the one LFS file we need (a full LFS download of the SDK fails with "failed to fetch some objects").
       - name: Gecko SDK 4.4.1
@@ -34,17 +43,10 @@ jobs:
         run: |
           cat > "$PROJ/ci_build.sh" <<'EOS'
           #!/bin/bash
-          # Build inside the ghcr.io/nabucasa/silabs-firmware-builder image (it brings slc and the ARM compiler).
-          # The Gecko SDK 4.4.1 is cloned by the workflow (only the one RAIL library is fetched through Git LFS) and mounted at /gecko_sdk.
           set -e
 
           echo "=== environment ==="
           uname -a
-          echo "slc:     $(command -v slc || echo 'not in PATH')"
-          echo "gcc:     $(command -v arm-none-eabi-gcc || echo 'not in PATH')"
-          ls /opt /opt/silabs 2>/dev/null || true
-
-          # Look for the tools if they are not in PATH.
           if ! command -v slc >/dev/null; then
             f=$(find / -xdev \( -name slc -o -name slc-cli \) -type f -perm -u+x 2>/dev/null | head -1)
             test -n "$f" && export PATH="$PATH:$(dirname "$f")"
@@ -56,6 +58,7 @@ jobs:
           command -v slc || { echo "slc not found"; exit 1; }
           command -v arm-none-eabi-gcc || { echo "arm-none-eabi-gcc not found"; exit 1; }
           arm-none-eabi-gcc --version | head -1
+
           CLONED_SDK=/gecko_sdk
           RAILREL=platform/radio/rail_lib/autogen/librail_release/librail_efr32xg22_gcc_release.a
           test -f "$CLONED_SDK/gecko_sdk.slcs" || { echo "no cloned Gecko SDK in $CLONED_SDK"; exit 1; }
@@ -63,25 +66,6 @@ jobs:
           echo "cloned SDK: $(grep -m1 sdk_version "$CLONED_SDK/gecko_sdk.slcs"), RAIL library $cloned_sz bytes"
           test "$cloned_sz" -gt 100000 || { echo "RAIL library is a Git LFS pointer, not the real file"; exit 1; }
 
-          echo "=== what the image has ==="
-          slc --version 2>&1 | head -3 || true
-          java -version 2>&1 | head -1 || true
-          echo "--- /opt/silabs/sdks"; ls -la /opt/silabs/sdks 2>/dev/null | head -20
-          echo "--- /opt/silabs/python"; ls /opt/silabs/python 2>/dev/null | head -20
-          echo "--- /opt/silabs/slc-cli"; ls /opt/silabs/slc-cli 2>/dev/null | head -20
-          echo "--- adapter packs"; for f in /opt/silabs/python/apack.json /opt/silabs/slc-cli/apack.json /opt/silabs/zap/apack.json; do echo "## $f"; head -c 700 $f 2>/dev/null; echo; done
-          echo "--- python used by slc (JEP)"
-          cat /opt/silabs/python/requirements.txt 2>/dev/null | head -30
-          ls /opt/silabs/python/bin 2>/dev/null | head -10
-          PYB=$(ls /opt/silabs/python/bin/python3* 2>/dev/null | head -1)
-          echo "python binary: $PYB"
-          [ -n "$PYB" ] && "$PYB" -c "import sys; print(sys.version)" 2>&1 | head -3
-          [ -n "$PYB" ] && "$PYB" -c "import jinja2, yaml; print('jinja2', jinja2.__version__)" 2>&1 | head -3
-          [ -n "$PYB" ] && "$PYB" -m pip list 2>&1 | head -30
-          sed -n 1,40p /opt/silabs/slc-cli/readme.md 2>/dev/null
-          echo "--- slc configuration --help"; slc configuration --help 2>&1 | head -40 || true
-
-          # Candidates: the cloned Gecko SDK 4.4.1 first (its RAIL library is known to be real), then the SDK of the image.
           CANDS="$CLONED_SDK/gecko_sdk.slcs $(find /opt -maxdepth 5 -name simplicity_sdk.slcs 2>/dev/null)"
           mkdir -p /tmp/h
           gen_ok=0
@@ -91,15 +75,12 @@ jobs:
             SDKVER=$(grep -m1 sdk_version "$SLCS" | sed 's/[^0-9.]//g')
             echo "=== candidate SDK: $GSDK_PATH (id $SDKID, version $SDKVER) ==="
             sz=$(stat -c %s "$GSDK_PATH/$RAILREL" 2>/dev/null || echo 0)
-            echo "RAIL xG22 library in this SDK: $sz bytes"
             sed -i "s/^sdk: .*/sdk: {id: $SDKID, version: $SDKVER}/" sesoid.slcp
-            grep '^sdk:' sesoid.slcp
             slc configuration --sdk="$GSDK_PATH" 2>&1 | tail -1 || true
             slc signature trust --sdk "$GSDK_PATH" 2>&1 | tail -1 || true
             slc configuration --gcc-toolchain="$(dirname "$(dirname "$(command -v arm-none-eabi-gcc)")")/" 2>&1 | tail -1 || true
             rm -rf ./out
             tag=$(echo "$GSDK_PATH" | tr '/' '_')
-            # The Python for the templates runs inside slc through JEP; try with its library directory made visible too.
             PYHOME=/opt/silabs/python
             for variant in toolpath toolpath_all plain pylib; do
               TP=""
@@ -115,39 +96,20 @@ jobs:
                 tail -5 "gen${tag}_$variant.log"; gen_ok=1; break
               else
                 grep -v "^  " "gen${tag}_$variant.log" | grep -v "Potential jar issue" | head -8 | cut -c1-300
-                echo "($(grep -c 'Potential jar issue' "gen${tag}_$variant.log") template generator problems)"
               fi
             done
             [ $gen_ok = 1 ] && break
           done
           [ $gen_ok = 1 ] || { echo "slc generate failed with every SDK"; exit 1; }
-          if [ "$sz" -lt 100000 ]; then
-            echo "NOTE: the RAIL library of this SDK is only $sz bytes (a Git LFS pointer?), the link step will fail"
-          fi
-          echo "generated with $GSDK_PATH"
-          find "$GSDK_PATH/platform/radio/rail_lib/autogen" -name '*efr32xg22*gcc_release*' -size +1k 2>/dev/null | head -5
           if ! command -v make >/dev/null; then
-            echo "make is missing in the image, installing it"
             (apt-get update -qq && apt-get install -y -qq make) 2>&1 | tail -3 || true
           fi
           command -v make || { echo "no make available"; exit 1; }
           cd out
 
-          # The generated makefile does not allow C define overrides; harmless, but keep the same patch as upstream.
           sed -i 's/C_DEFS   =/C_DEFS ?=/' sesoid.Makefile
-
-          # The V300 has a 32.768 kHz crystal (LFXO, PD0/PD1, found on the board photo, measured 32.76909 kHz): the SDK's own LFXO setup is used
-          # (sleep timer and EM2 wake-ups run from the crystal). Earlier builds replaced it by the internal LFRCO because the crystal was not known.
-          # If a tag ever hangs at start because the crystal does not oscillate, put these two lines back:
-          #   sed -i 's/, LFXO/, LFRCO/' autogen/sl_device_init_clocks.c
-          #   sed -i 's/ sl_device_init_lfxo/\/\/ sl_device_init_lfxo/' autogen/sl_event_handler.c
-
-          # The generated makefile takes the compiler from ARM_GCC_DIR; with this image it came out empty ("/bin/arm-none-eabi-gcc: not found").
-          # Give it the real directory in every way at once: variables on the make command line and links in /bin.
           GCCBIN=$(dirname "$(command -v arm-none-eabi-gcc)")
           GCCDIR=$(dirname "$GCCBIN")
-          echo "compiler directory: $GCCDIR"
-          grep -n "ARM_GCC" sesoid.Makefile sesoid.project.mak 2>/dev/null | head -12 || true
           for t in "$GCCBIN"/arm-none-eabi-*; do ln -sf "$t" "/bin/$(basename "$t")" 2>/dev/null || true; done
           export ARM_GCC_DIR="$GCCDIR"
           make -f sesoid.Makefile -j8 ARM_GCC_DIR="$GCCDIR" ARM_GCC_DIR_LINUX="$GCCDIR"
@@ -155,7 +117,16 @@ jobs:
           cd ..
           arm-none-eabi-objcopy -O binary out/build/debug/sesoid.out sesoid.bin
           cp out/build/debug/sesoid.out sesoid.elf
-          arm-none-eabi-size out/build/debug/sesoid.out
+          {
+            echo "=== arm-none-eabi-size ==="
+            arm-none-eabi-size out/build/debug/sesoid.out
+            echo ""
+            echo "=== sections ==="
+            arm-none-eabi-size -A out/build/debug/sesoid.out
+            echo ""
+            echo "=== top 20 symbols ==="
+            arm-none-eabi-nm -S --size-sort -r out/build/debug/sesoid.out | head -20
+          } | tee size.txt
           ls -l sesoid.bin
           EOS
           chmod +x "$PROJ/ci_build.sh"
@@ -167,6 +138,45 @@ jobs:
             -v "$PWD/$PROJ":/build -v "$PWD/gecko_sdk":/gecko_sdk -w /build \
             ghcr.io/nabucasa/silabs-firmware-builder:latest ./ci_build.sh 2>&1 | tee "$PROJ/build.log"
 
+      - name: Publish size summary
+        if: success()
+        run: |
+          python3 - <<'PY'
+          import os, re
+          proj = os.environ["PROJ"]
+          bin_sz = os.path.getsize(os.path.join(proj, "sesoid.bin"))
+          txt = open(os.path.join(proj, "size.txt"), encoding="utf-8").read()
+          m = re.search(r"^\s*(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s+[0-9a-fA-F]+\s+", txt, re.M)
+          text_b, data_b, bss_b = (int(m.group(1)), int(m.group(2)), int(m.group(3))) if m else (0, 0, 0)
+          ram_static = data_b + bss_b
+          ota_ab = (
+              "влезает во внутренний A/B OTA (<= 112 КиБ)"
+              if bin_sz <= 112 * 1024
+              else "больше 112 КиБ -> для OTA нужен staging во внешней SPI flash"
+          )
+          summary = f"""## Firmware size report
+          | Metric | Bytes | KiB | Limit |
+          |---|---:|---:|---|
+          | `sesoid.bin` (Flash image) | {bin_sz} | {bin_sz/1024:.1f} | 256 KiB ({100*bin_sz/262144:.1f}%) |
+          | `.text` / `.data` / `.bss` | {text_b} / {data_b} / {bss_b} | - | - |
+          | Static RAM (`data + bss`) | {ram_static} | {ram_static/1024:.1f} | 32 KiB ({100*ram_static/32768:.1f}%, +6 KiB stack/heap) |
+
+          **OTA оценка:** {ota_ab}
+
+          <details><summary>Подробности (секции и топ-20 символов)</summary>
+
+          ```text
+          {txt}
+          ```
+
+          </details>
+          """
+          lines = "\n".join(line[10:] if line.startswith("          ") else line for line in summary.splitlines()) + "\n"
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as f:
+              f.write(lines)
+          print(lines)
+          PY
+
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -174,5 +184,6 @@ jobs:
           path: |
             ${{ env.PROJ }}/sesoid.bin
             ${{ env.PROJ }}/sesoid.elf
+            ${{ env.PROJ }}/size.txt
             ${{ env.PROJ }}/build.log
             ${{ env.PROJ }}/gen_*.log
