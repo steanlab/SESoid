@@ -1,5 +1,6 @@
 // SES V300: main loop with EM1 idle sleep and EM2 deep sleep (woken by timer or PA8 NFC field-detect).
 #include <stdbool.h>
+#include "em_device.h"
 #include "sl_system_init.h"
 #include "sl_system_process_action.h"
 #include "sl_power_manager.h"
@@ -21,7 +22,9 @@ static void wake_cb(sl_sleeptimer_timer_handle_t *t, void *d) { (void)t; (void)d
 
 void GPIO_EVEN_IRQHandler(void)
 {
-  GPIO_IntClear(GPIO_IntGet());
+  uint32_t flags = GPIO_IntGet();
+  GPIO_IntClear(flags);
+  if (flags & (1u << 8)) nfc_fd_irq();
 }
 
 static void pa8_exti(bool en)
@@ -43,6 +46,7 @@ static void pa8_exti(bool en)
 
 int main(void)
 {
+  __enable_irq();
   sl_system_init();
   sl_power_manager_add_em_requirement(SL_POWER_MANAGER_EM1);
   app_init();

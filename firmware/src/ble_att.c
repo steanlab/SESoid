@@ -46,13 +46,14 @@ void att_reset(void)
 static inline uint16_t rd16(const uint8_t *p) { return (uint16_t)(p[0] | (p[1] << 8)); }
 static inline void wr16(uint8_t *p, uint16_t v) { p[0] = (uint8_t)v; p[1] = (uint8_t)(v >> 8); }
 
-static void att_send(const uint8_t *att, uint8_t len)
+static bool att_send(const uint8_t *att, uint8_t len)
 {
   uint8_t out[4 + ATT_MTU];
   out[0] = len; out[1] = 0; out[2] = 4; out[3] = 0;       // L2CAP header: length, channel 4 (ATT)
   memcpy(out + 4, att, len);
-  ll_send(2, out, (uint8_t)(len + 4u));
+  if (!ll_send(2, out, (uint8_t)(len + 4u))) return false;
   for (uint8_t i = 0; i < sizeof(g_diag.last_att_tx); i++) g_diag.last_att_tx[i] = (i < len) ? att[i] : 0;
+  return true;
 }
 
 static void att_error(uint8_t op, uint16_t handle, uint8_t code)
@@ -127,7 +128,7 @@ bool att_notify(const uint8_t *data, uint8_t len)
   r[0] = 0x1B;
   wr16(r + 1, H_TX_VAL);
   memcpy(r + 3, data, len);
-  att_send(r, (uint8_t)(3u + len));
+  if (!att_send(r, (uint8_t)(3u + len))) { DIAG_INC(notify_dropped); return false; }
   DIAG_INC(notify_sent);
   return true;
 }

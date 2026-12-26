@@ -82,6 +82,9 @@ static uint32_t rd(int p, int n) { return ((uint32_t)GPIO->P[p].DIN >> n) & 1u; 
 static bool fd_on;
 static uint8_t fd_sv_m, fd_sv_d, fd_hi, fd_lo, fd_armed;
 static uint32_t fd_t, tap_fd_count;
+static volatile bool fd_irq_pending;
+
+void nfc_fd_irq(void) { fd_irq_pending = true; }
 
 static void fd_tap_on(bool keep_armed)
 {
@@ -151,7 +154,7 @@ void nfc_tap_diag(uint32_t *ns_, uint32_t *polls, uint32_t *naks, uint32_t *fiel
 
 bool nfc_deep_ok(void)
 {
-  if (tap_pending || fd_lo > 0 || (fd_on && rd(FD_P, FD_N) == 0)) return false;
+  if (tap_pending || fd_irq_pending || fd_lo > 0 || (fd_on && rd(FD_P, FD_N) == 0)) return false;
   return ns == NS_IDLE || ns == NS_TAP;
 }
 
@@ -167,18 +170,21 @@ static void scl_low(void) { cfg(SCL_P, SCL_N, 4, 0); }
 static void scl_rel(void)
 {
   cfg(SCL_P, SCL_N, 2, 1);
+  if (bus_err) return;
   uint32_t t0 = RAIL_GetTime();
   while (!rd(SCL_P, SCL_N)) { if ((uint32_t)(RAIL_GetTime() - t0) > STRETCH_US) { bus_err = true; return; } }
 }
-static void i2c_start(void) { sda_rel(); scl_rel(); wait_us(HALF_US); sda_low(); wait_us(HALF_US); scl_low(); wait_us(HALF_US); }
+static void i2c_start(void) { sda_rel(); scl_rel(); if (bus_err) return; wait_us(HALF_US); sda_low(); wait_us(HALF_US); scl_low(); wait_us(HALF_US); }
 static void i2c_stop(void) { sda_low(); wait_us(HALF_US); scl_rel(); wait_us(HALF_US); sda_rel(); wait_us(HALF_US); }
 static bool i2c_wbyte(uint8_t b)
 {
-  for (int k = 7; k >= 0; k--) {
+  for (int k = 7; k >= 0 && !bus_err; k--) {
     if ((b >> k) & 1u) sda_rel(); else sda_low();
     wait_us(HALF_US); scl_rel(); wait_us(HALF_US); scl_low(); wait_us(HALF_US);
   }
-  sda_rel(); wait_us(HALF_US); scl_rel(); wait_us(HALF_US);
+  if (bus_err) return false;
+  sda_rel(); wait_us(HALF_US); scl_rel(); if (bus_err) return false;
+  wait_us(HALF_US);
   bool ack = rd(SDA_P, SDA_N) == 0;
   scl_low(); wait_us(HALF_US);
   return ack;
@@ -187,11 +193,13 @@ static uint8_t i2c_rbyte(bool ack)
 {
   uint8_t v = 0;
   sda_rel();
-  for (int k = 0; k < 8; k++) {
-    wait_us(HALF_US); scl_rel(); wait_us(HALF_US);
+  for (int k = 0; k < 8 && !bus_err; k++) {
+    wait_us(HALF_US); scl_rel(); if (bus_err) break;
+    wait_us(HALF_US);
     v = (uint8_t)((v << 1) | rd(SDA_P, SDA_N));
     scl_low();
   }
+  if (bus_err) return 0;
   if (ack) sda_low(); else sda_rel();
   wait_us(HALF_US); scl_rel(); wait_us(HALF_US); scl_low(); wait_us(HALF_US);
   sda_rel();
@@ -203,11 +211,11 @@ static bool read_mem(uint8_t first, bool two, uint8_t second, uint8_t *buf, uint
   bool ok;
   bus_err = false;
   i2c_start();
-  ok = i2c_wbyte((uint8_t)(addr << 1));
+  ok = !bus_err && i2c_wbyte((uint8_t)(addr << 1));
   if (ok) ok = i2c_wbyte(first);
   if (ok && two) ok = i2c_wbyte(second);
-  if (ok) { i2c_start(); ok = i2c_wbyte((uint8_t)((addr << 1) | 1u)); }
-  if (ok) for (uint8_t i = 0; i < len; i++) buf[i] = i2c_rbyte(i + 1 < len);
+  if (ok) { i2c_start(); ok = !bus_err && i2c_wbyte((uint8_t)((addr << 1) | 1u)); }
+  if (ok) for (uint8_t i = 0; i < len && !bus_err; i++) buf[i] = i2c_rbyte(i + 1 < len);
   i2c_stop();
   return ok && !bus_err;
 }
@@ -219,10 +227,10 @@ static bool write_block(uint8_t blk, const uint8_t *d)
   bool ok;
   bus_err = false; wr_nak = 0xFF;
   i2c_start();
-  ok = i2c_wbyte((uint8_t)(addr << 1));
+  ok = !bus_err && i2c_wbyte((uint8_t)(addr << 1));
   if (!ok) wr_nak = 0;
   if (ok) { ok = i2c_wbyte(blk); if (!ok) wr_nak = 1; }
-  for (int i = 0; ok && i < 16; i++) { ok = i2c_wbyte(d[i]); if (!ok) wr_nak = (uint8_t)(2 + i); }
+  for (int i = 0; ok && !bus_err && i < 16; i++) { ok = i2c_wbyte(d[i]); if (!ok) wr_nak = (uint8_t)(2 + i); }
   i2c_stop();
   return ok && !bus_err;
 }
@@ -230,7 +238,7 @@ static bool ack_poll(void)
 {
   bus_err = false;
   i2c_start();
-  bool ok = i2c_wbyte((uint8_t)(addr << 1));
+  bool ok = !bus_err && i2c_wbyte((uint8_t)(addr << 1));
   i2c_stop();
   return ok && !bus_err;
 }
@@ -258,6 +266,7 @@ static void leave_tap(void) { fd_tap_off(); pins_back(); ns = NS_IDLE; }
 void nfc_stop(void)
 {
   deep_idle = false;
+  fd_irq_pending = false;
   if (ns == NS_TAP || ns == NS_TAP_UP) leave_tap();
   else if (ns != NS_IDLE) finish(nf.state == 1 ? 2 : nf.state);
 }
@@ -266,6 +275,7 @@ void nfc_reset(void) { nfc_stop(); }
 void nfc_deep_prep(bool enter)
 {
   if (enter) {
+    fd_irq_pending = false;
     if (ns == NS_TAP || ns == NS_TAP_UP) {
       pins_back();
       ns = NS_IDLE;
@@ -274,8 +284,14 @@ void nfc_deep_prep(bool enter)
     if (rd(FD_P, FD_N)) fd_armed = 1;
     deep_idle = true;
   } else if (deep_idle) {
-    if (rd(FD_P, FD_N) == 0) {
+    bool woke_fd = fd_irq_pending;
+    fd_irq_pending = false;
+    if (woke_fd || rd(FD_P, FD_N) == 0) {
       deep_idle = false;
+      if (woke_fd && fd_armed) {
+        fd_armed = 0;
+        tap_emit(true);
+      }
       if (tap_en && !tap_hold && !tap_wait) {
         pins_save_on();
         fd_tap_on(true);

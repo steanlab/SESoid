@@ -3,6 +3,7 @@
 #include "ble_ota.h"
 #include "ble_up.h"
 #include "ble_sys.h"
+#include "ble_diag.h"
 #include "em_msc.h"
 #include "rail.h"
 
@@ -67,7 +68,7 @@ void ota_poll(uint32_t uptime_s)
   if (reboot_pending && (int32_t)(RAIL_GetTime() - reboot_at_us) >= 0) {
     sys_reboot();
   }
-  if (!confirmed_done && uptime_s >= 5u) {
+  if (!confirmed_done && uptime_s >= 5u && g_diag.stage >= 2u) {
     const volatile ota_meta_t *m = (const volatile ota_meta_t *)OTA_META_ADDR;
     if (m->magic == OTA_MAGIC && m->swap_done == 1u &&
         m->trial_booted == 1u && m->confirmed == ERASED64 && m->reverted == ERASED64) {

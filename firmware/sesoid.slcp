@@ -43,6 +43,8 @@ toolchain_settings:
 component:
 - {id: EFR32FG22C121F256GM40}
 - {id: device_init}
+- {id: device_init_hfxo}
+- {id: device_init_lfxo}
 - {id: power_manager}
 - {id: emlib_iadc}
 - {id: emlib_gpio}

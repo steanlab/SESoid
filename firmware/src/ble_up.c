@@ -7,6 +7,7 @@
 #include "ble_slide.h"
 #include "ble_panel.h"
 #include "ble_ota.h"
+#include "ble_ll.h"
 
 #define PAGE   256u
 #define CHUNK  16u
@@ -74,7 +75,7 @@ void up_reset(void)
   memset(&u, 0, sizeof(u));
   ota_wait_polls = 0;
   begin_ack_due = end_wanted = vfy_active = era_active = era_run = false;
-  if (!slide_flash_busy()) fl_init();
+  if (!slide_flash_busy() && !panel_flash_busy() && !fl_busy()) fl_init();
   sync_diag();
 }
 
@@ -119,6 +120,7 @@ static void page_fail(uint32_t page)
 {
   uint8_t r[4] = { 0x92, (uint8_t)page, (uint8_t)(page >> 8), 2 };
   u.fs = F_ERR;
+  if (u.mode == 1) fl_set_range(FL_TEST_LO, FL_TEST_END);
   att_notify(r, 4);
 }
 
@@ -311,7 +313,8 @@ void up_poll(void)
   if (u.active && u.mode == 2) {
     if (u.fs == F_ERASING) {
       uint32_t f = ll_free_us();
-      if (f >= 10000u || (f > 0u && ++ota_wait_polls >= 400u)) {
+      if (f > 0u) ota_wait_polls++;
+      if (f >= 10000u || (f >= 2000u && ota_wait_polls >= 200u) || (f > 0u && ota_wait_polls >= 2000u)) {
         ota_wait_polls = 0;
         bool ok = (u.es == 0u) ? ota_erase_meta() : ota_erase_page(u.es - 1u);
         if (!ok) { u.fs = F_ERR; uint8_t r[3] = { 0x90, 4, 2 }; att_notify(r, 3); begin_ack_due = false; return; }
@@ -333,7 +336,11 @@ void up_poll(void)
           if (fl_done && !u.er_run) fl_done = false;
           if (fl_done) {
             fl_done = false; u.er_run = false;
-            if (fl_res.result != FLR_OK) { u.fs = F_ERR; uint8_t r[3] = { 0x90, 4, 1 }; att_notify(r, 3); begin_ack_due = false; break; }
+            if (fl_res.result != FLR_OK) {
+              u.fs = F_ERR;
+              fl_set_range(FL_TEST_LO, FL_TEST_END);
+              uint8_t r[3] = { 0x90, 4, 1 }; att_notify(r, 3); begin_ack_due = false; break;
+            }
             u.es++;
           }
           if (u.es >= u.nsec) {
@@ -357,6 +364,7 @@ void up_poll(void)
       case F_REC:
         if (fl_done && !fl_busy()) {
           fl_done = false;
+          fl_set_range(FL_TEST_LO, FL_TEST_END);
           if (fl_res.result == FLR_OK) { u.fs = F_DONE; end_answer(); } else { u.fs = F_ERR; end_answer(); }
         }
         break;

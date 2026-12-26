@@ -14,6 +14,7 @@ jobs:
         run: |
           set -e
           for sh in tests/host/build_*_test.sh; do
+            [ -f "$sh" ] || continue
             echo "=== Running $sh ==="
             sh "$sh"
           done
@@ -52,8 +53,9 @@ jobs:
 
           GCCBIN=$(dirname "$(command -v arm-none-eabi-gcc)")
           GCCDIR=$(dirname "$GCCBIN")
-          for t in "$GCCBIN"/arm-none-eabi-*; do ln -sf "$t" "/bin/$(basename "$t")" 2>/dev/null || true; done
           export ARM_GCC_DIR="$GCCDIR"
+          export HOME=/tmp/h
+          mkdir -p "$HOME"
 
           GSDK_PATH=/gecko_sdk
           SDKVER=$(grep -m1 sdk_version "$GSDK_PATH/gecko_sdk.slcs" | sed 's/[^0-9.]//g')
@@ -65,11 +67,10 @@ jobs:
             local dir="$1" name="$2"
             cd "$dir"
             sed -i "s/^sdk: .*/sdk: {id: gecko_sdk, version: $SDKVER}/" "${name}.slcp"
-            mkdir -p /tmp/h
             local gen_ok=0
             for tp in "--tool-path=/opt/silabs/python" "--tool-path=/opt/silabs/python,/opt/silabs/zap,/opt/silabs/slc-cli" ""; do
               rm -rf ./out
-              if env HOME=/tmp/h slc generate $tp -s "$GSDK_PATH" -p "${name}.slcp" -o makefile -d ./out -cp > "gen_${name}.log" 2>&1; then
+              if slc generate $tp -s "$GSDK_PATH" -p "${name}.slcp" -o makefile -d ./out > "gen_${name}.log" 2>&1; then
                 gen_ok=1; break
               fi
             done

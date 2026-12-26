@@ -343,6 +343,17 @@ void ll_on_event(RAIL_Handle_t h, RAIL_Events_t events)
 // ---------------------------------------------------------------------------------------------------------------
 // Event scheduling (main context)
 // ---------------------------------------------------------------------------------------------------------------
+static uint8_t chm_popcount(const uint8_t chm[5])
+{
+  uint8_t pop = 0;
+  for (int i = 0; i < 5; i++) {
+    uint8_t m = chm[i];
+    if (i == 4) m &= 0x1Fu;
+    while (m) { pop += (m & 1u); m >>= 1; }
+  }
+  return pop;
+}
+
 static void build_used_table(void)
 {
   c.n_used = 0;
@@ -356,7 +367,7 @@ static uint8_t next_channel(void)       // channel selection algorithm #1
   uint8_t un = (uint8_t)((c.last_unmapped + c.hop) % 37u);
   c.last_unmapped = un;
   if ((c.chm[un >> 3] >> (un & 7)) & 1u) return un;
-  return c.used_ch[un % c.n_used];
+  return c.n_used ? c.used_ch[un % c.n_used] : un;
 }
 
 static void set_state_timing(void)
@@ -547,13 +558,7 @@ bool ll_start(const uint8_t *ci, uint32_t ci_end_us)
   uint8_t hop = d[21] & 0x1Fu;
   if (interval < 6u || interval > 3200u || hop < 5u || hop > 16u || aa == 0u || timeout < 10u) return false;
   if (winsize == 0u || winsize > 8u) return false;
-  uint8_t pop = 0;
-  for (int i = 0; i < 5; i++) {
-    uint8_t m = d[16 + i];
-    if (i == 4) m &= 0x1Fu;
-    while (m) { pop += (m & 1u); m >>= 1; }
-  }
-  if (pop < 2u) return false;
+  if (chm_popcount(d + 16) < 2u) return false;
 
   c.h = g_h;
   RAIL_Handle_t h = c.h;
@@ -653,7 +658,7 @@ static void ll_control(const ll_pdu_t *p)
   const uint8_t *d = p->data;
   switch (d[0]) {
     case 0x00:   // LL_CONNECTION_UPDATE_IND
-      if (p->len == 12) {
+      if (p->len == 12 && rd16(d + 4) >= 6u && rd16(d + 4) <= 3200u) {
         c.upd_woff_us = (uint32_t)rd16(d + 2) * 1250u;
         c.upd_wsize_us = (uint32_t)d[1] * 1250u;
         c.upd_interval_us = (uint32_t)rd16(d + 4) * 1250u;
@@ -664,7 +669,7 @@ static void ll_control(const ll_pdu_t *p)
       }
       break;
     case 0x01:   // LL_CHANNEL_MAP_IND
-      if (p->len == 8) {
+      if (p->len == 8 && chm_popcount(d + 1) >= 2u) {
         memcpy(c.chm_new, d + 1, 5);
         c.chm_new[4] &= 0x1Fu;
         c.chm_instant = rd16(d + 6);
@@ -736,8 +741,9 @@ uint32_t ll_free_us(void)
     return d > 0 ? (uint32_t)d : 0u;
   }
   int32_t since = (int32_t)(now - c.est);
-  if (since < 6000) return 0;                           // an event is running or about to start (up to ~5 packets per event)
-  int32_t d = (int32_t)(c.est + c.interval_us - 900u - now);   // the next event is armed at est + interval - 3 ms
+  bool ended = (since >= 6000) || (since > 300 && RAIL_GetRadioState(c.h) == RAIL_RF_STATE_IDLE);
+  if (!ended) return 0u;
+  int32_t d = (int32_t)(c.arm_at - 500u - now);
   return d > 0 ? (uint32_t)d : 0u;
 }
 
@@ -767,9 +773,6 @@ void ll_poll(void)
   }
 
   if (c.terminate && (int32_t)(now - c.terminate_at) >= 0) { ll_end(g_diag.disc_reason); return; }
-  // Supervision timeout. The time is compared as a SIGNED difference: last_rx_time is written by the radio interrupt, which can
-  // run after "now" was read at the top of this function, and then last_rx_time is "in the future" (an unsigned subtraction would
-  // give about 4e9 us and end a healthy connection right after a packet; this was the cause of the dead connections).
   uint32_t lim = c.heard_any ? c.timeout_us : 6u * c.interval_us + 10000u;
   int32_t silent = (int32_t)(now - c.last_rx_time);
   if (silent > 0 && (uint32_t)silent > lim) { ll_end(0x200u); return; }

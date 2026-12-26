@@ -28,6 +28,7 @@ static uint32_t prog_sec = FL_CFG_B;       // sector currently being erased/prog
 static uint32_t cfg_seq;                   // sequence counter of the newest valid entry
 static uint32_t log_next;                  // index of the first free log entry in cfg_sec (LOG_ENTRIES = full)
 static bool persist_pending;
+static uint8_t persist_err;
 
 typedef enum { P_IDLE, P_ERASE, P_PROG } pstate_t;
 static pstate_t ps;
@@ -140,7 +141,12 @@ static void load_settings(void)
     bool sec_valid = false;
     for (uint32_t i = 0; i < LOG_ENTRIES; i++) {
       int guard = 0;
-      while (!fl_read_page(sec + i * ENTRY_SIZE, e, sizeof(e)) && guard++ < 1000) { }
+      bool ok = false;
+      memset(e, 0xFF, sizeof(e));
+      while (guard++ < 1000) {
+        if (fl_read_page(sec + i * ENTRY_SIZE, e, sizeof(e))) { ok = true; break; }
+      }
+      if (!ok) continue;
       if (e[0] == 0xFF && e[1] == 0xFF && e[2] == 0xFF && e[3] == 0xFF) {
         if (!free_found) { free_i = i; free_found = true; }
         continue;
@@ -179,6 +185,7 @@ static void load_settings(void)
     log_next = b_free;
     persist_pending = true;
   }
+  persist_err = 0;
   g_diag.sl_log_next = log_next;
 }
 
@@ -199,7 +206,6 @@ static void persist_poll(void)
       fl_set_range(prog_sec, prog_sec + FL_SECTOR);
       pack_entry(entry, &cfg, cfg_seq + 1u);
       if (!fl_start_program(prog_sec + log_next * ENTRY_SIZE, entry)) { fl_set_range(FL_TEST_LO, FL_TEST_END); return; }
-      persist_pending = false;
       ps = P_PROG;
     }
     return;
@@ -208,12 +214,15 @@ static void persist_poll(void)
   if (fl_busy() || !fl_done) return;
   fl_done = false;
   if (ps == P_ERASE) {
-    if (fl_res.result == FLR_OK) { cfg_sec = prog_sec; log_next = 0; }
-    else persist_pending = false;
+    if (fl_res.result == FLR_OK) { cfg_sec = prog_sec; log_next = 0; persist_err = 0; }
+    else if (++persist_err >= 3u) { persist_pending = false; persist_err = 0; }
     ps = P_IDLE;
   } else {
-    if (fl_res.result == FLR_OK) { cfg_seq++; log_next++; g_diag.sl_saves++; }
-    else if (fl_res.result == FLR_VERIFY) { log_next++; persist_pending = false; }
+    if (fl_res.result == FLR_OK) { cfg_seq++; log_next++; g_diag.sl_saves++; persist_pending = false; persist_err = 0; }
+    else {
+      if (fl_res.result == FLR_VERIFY) log_next++;
+      if (++persist_err >= 3u) { persist_pending = false; persist_err = 0; }
+    }
     ps = P_IDLE;
   }
   g_diag.sl_log_next = log_next;
@@ -277,7 +286,7 @@ void slide_set_cfg(const slide_cfg_t *c)
   panel_set_rotate((cfg.flags & 8u) != 0);
   batt_set_thresholds((uint16_t)(2000u + 10u * cfg.batt_low), (uint16_t)(2000u + 10u * cfg.batt_crit));
   if (tx_changed) tx_apply_due = true;
-  if (changed) persist_pending = true;
+  if (changed) { persist_pending = true; persist_err = 0; }
   due_s = cfg.enabled ? uptime_s + (uint32_t)cfg.interval_min * 60u : 0xFFFFFFFFu;
   g_diag.sl_cfgmask = cfg.mask;
 }

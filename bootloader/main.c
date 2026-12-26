@@ -72,6 +72,7 @@ static void boot_app(uint32_t base)
   __DSB();
   __ISB();
   __set_MSP(sp);
+  __enable_irq();
   ((void (*)(void))pc)();
 }
 
