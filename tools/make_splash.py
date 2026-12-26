@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """Builds firmware/inc/ble_splash_data.h (720x256 landscape boot splash:
-optional 4-color SVG logo on the left, white split-style title, white footer).
+4-color SVG logo on the left, white split-style title, white footer).
 Requires Pillow and rsvg-convert (librsvg2-bin) when --logo is given.
 """
-import argparse, os, re, subprocess, tempfile
-from PIL import Image, ImageDraw, ImageFont
+import argparse, os, subprocess, tempfile
+from PIL import Image, ImageChops, ImageDraw, ImageFont
 
 W_PANEL, H_PANEL = 720, 256
 TITLE = "GECKO SLIDE"
+FOOT_TEXT = "steanlab"
 INTER_BLACK = "/usr/share/fonts/opentype/inter/Inter-Black.otf"
 SUB_FONT = "/usr/share/fonts/truetype/dejavu/DejaVuSansCondensed-Bold.ttf"
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -23,7 +24,7 @@ def render_foot(text, path, max_w, size0):
         fb = ImageFont.truetype(path, size * S)
         adv = [fb.getlength(c) for c in text]
         asc, desc = fb.getmetrics()
-        big = Image.new("L", (int(sum(adv) / S) + 16, asc + desc + 8 * S), 0)
+        big = Image.new("L", (int(sum(adv)) + 16 * S, asc + desc + 8 * S), 0)
         d = ImageDraw.Draw(big)
         x = 4.0 * S
         for c, a in zip(text, adv):
@@ -39,9 +40,9 @@ def render_foot(text, path, max_w, size0):
 
 def split_title(max_w):
     S = 3
-    size = 90
-    sp = -3
-    space = -8
+    size = 78
+    sp = -1
+    space = -4
     fb = ImageFont.truetype(INTER_BLACK, size * S)
     adv = [fb.getlength(c) for c in TITLE]
     w = int(sum(adv) / S + sp * (len(TITLE) - 1) + 40) + 20
@@ -54,8 +55,7 @@ def split_title(max_w):
         x += ad + sp * S - (space * S if c == " " else 0)
     im = big.resize((big.width // S, big.height // S), Image.LANCZOS).point(lambda v: 255 if v >= 128 else 0)
     im = im.crop(im.getbbox())
-    im = im.resize((int(im.width * 1.05), int(im.height * 1.08)), Image.LANCZOS).point(lambda v: 255 if v >= 128 else 0)
-    sh = 12
+    sh = 6
     if im.width + sh > max_w:
         nw = max_w - sh
         im = im.resize((nw, int(im.height * nw / im.width)), Image.LANCZOS).point(lambda v: 255 if v >= 128 else 0)
@@ -70,16 +70,25 @@ def render_svg_logo(svg_path, target_h):
     with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as tf:
         tmp_png = tf.name
     try:
-        subprocess.run(["rsvg-convert", "-h", str(target_h), "-o", tmp_png, svg_path], check=True)
+        # Render large first, auto-crop outer padding, then scale cleanly to target_h
+        subprocess.run(["rsvg-convert", "-h", "256", "-o", tmp_png, svg_path], check=True)
         rgba = Image.open(tmp_png).convert("RGBA")
-        bg = Image.new("RGBA", rgba.size, (255, 255, 255, 255))
+        bg = Image.new("RGBA", rgba.size, (0, 0, 0, 255))
         rgb = Image.alpha_composite(bg, rgba).convert("RGB")
     finally:
         if os.path.exists(tmp_png):
             os.remove(tmp_png)
 
+    corner = Image.new("RGB", rgb.size, rgb.getpixel((0, 0)))
+    diff = ImageChops.difference(rgb, corner).convert("L").point(lambda v: 255 if v > 20 else 0)
+    bb = diff.getbbox()
+    if bb:
+        rgb = rgb.crop(bb)
+    nw = max(1, round(rgb.width * target_h / rgb.height))
+    rgb = rgb.resize((nw, target_h), Image.LANCZOS)
+
     w, h = rgb.size
-    idx = Image.new("L", (w, h), 1)
+    idx = Image.new("L", (w, h), 0)
     src = rgb.load()
     dst = idx.load()
     for y in range(h):
@@ -87,7 +96,7 @@ def render_svg_logo(svg_path, target_h):
             r, g, b = src[x, y]
             # Neutral / anti-aliased gray pixels stay strictly black or white (no red/yellow fringes)
             if max(r, g, b) - min(r, g, b) < 40:
-                dst[x, y] = 0 if (r + g + b) < 420 else 1
+                dst[x, y] = 0 if (r + g + b) < 384 else 1
             else:
                 best = 0
                 bd = 10**9
@@ -141,34 +150,32 @@ def emit_array(f, name, data):
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--logo", default=os.path.join(HERE, "splash_logo.svg"))
+ap.add_argument("--logo-h", type=int, default=106)
 ap.add_argument("--preview", default=None)
 ap.add_argument("--out", default=os.path.join(HERE, "..", "firmware", "inc", "ble_splash_data.h"))
 a = ap.parse_args()
 
 MARGIN = 32
-GAP = 22
+GAP = 26
 has_logo = bool(a.logo and os.path.exists(a.logo))
-max_title_w = W_PANEL - 2 * MARGIN - (78 + GAP if has_logo else 0)
+logo = render_svg_logo(a.logo, a.logo_h) if has_logo else None
+
+max_title_w = W_PANEL - 2 * MARGIN - (logo.width + GAP if logo is not None else 0)
 title = split_title(max_title_w)
 
-logo = render_svg_logo(a.logo, title.height) if has_logo else None
+cy = H_PANEL // 2 - 12
 if logo is not None:
     total_w = logo.width + GAP + title.width
     lx = (W_PANEL - total_w) // 2
-    ly = (H_PANEL - logo.height) // 2 - 8
+    ly = cy - logo.height // 2
     tx = lx + logo.width + GAP
 else:
     lx = ly = 0
     tx = (W_PANEL - title.width) // 2
 
-ty = (H_PANEL - title.height) // 2 - 8
+ty = cy - title.height // 2
 
-verh = open(os.path.join(HERE, "..", "firmware", "inc", "ble_sys.h")).read()
-ver = "%s.%s" % (
-    re.search(r"FW_VERSION_MAJOR\s+(\d+)", verh).group(1),
-    re.search(r"FW_VERSION_MINOR\s+(\d+)", verh).group(1),
-)
-foot = render_foot("built by steanlab, ver " + ver, SUB_FONT, W_PANEL - 2 * MARGIN, 22)
+foot = render_foot(FOOT_TEXT, SUB_FONT, W_PANEL - 2 * MARGIN, 22)
 fx = lx if logo is not None else tx
 fy = H_PANEL - 20 - foot.height
 
@@ -211,4 +218,4 @@ with open(a.out, "w") as f:
     emit_array(f, "spl_foot", fdata)
     f.write("\n#endif\n")
 
-print("wrote", a.out, "title:", (tx, ty, tw, th), "logo:", (lx, ly, logo.size if logo else None))
+print("wrote", a.out, "title:", (tx, ty, tw, th), "logo:", (lx, ly, logo.size if logo else None), "foot:", (fx, fy, fw_, fh))
